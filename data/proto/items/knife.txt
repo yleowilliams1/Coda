@@ -1,0 +1,9 @@
+name = Knife
+description = A small knife 1-6 DMG
+value = 5
+ac = 0
+max_stack = 1
+bonus = 1
+skill = Melee
+heal_min = 0
+heal_max = 6

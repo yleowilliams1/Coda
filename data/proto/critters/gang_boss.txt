@@ -1,0 +1,54 @@
+[critter]
+xp_to_give = 25
+start_level = 1
+direction = 5
+
+[stats]
+Beauty = 12
+Wisdom = 12
+Power = 14
+Fortune = 10
+Agility = 12
+Education = 8
+Perception = 12
+Social = 12
+
+[inventory]
+item = 3 1
+hotbar = 4 1 5 1
+
+[anim_sheet]
+Idle.Up = 0
+Idle.UpRight = 0
+Idle.Right = 0
+Idle.DownRight = 0
+Idle.Down = 0
+Idle.DownLeft = 0
+Idle.Left = 0
+Idle.UpLeft = 0
+Run.Up = 1
+Run.UpRight = 1
+Run.Right = 1
+Run.DownRight = 1
+Run.Down = 1
+Run.DownLeft = 1
+Run.Left = 1
+Run.UpLeft = 1
+
+[anim]
+Idle.Up = 0
+Idle.UpRight = 1
+Idle.Right = 2
+Idle.DownRight = 3
+Idle.Down = 4
+Idle.DownLeft = 5
+Idle.Left = 6
+Idle.UpLeft = 7
+Run.Up = 0 1 2 3 4 5 6 7
+Run.UpRight = 8 9 10 11 12 13 14 15
+Run.Right = 16 17 18 19 20 21 22 23
+Run.DownRight = 24 25 26 27 28 29 30 31
+Run.Down = 32 33 34 35 36 37 38 39
+Run.DownLeft = 40 41 42 43 44 45 46 47
+Run.Left = 48 49 50 51 52 53 54 55
+Run.UpLeft = 56 57 58 59 60 61 62 63

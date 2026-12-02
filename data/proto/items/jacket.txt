@@ -1,0 +1,10 @@
+name = Jacket
+description = A nice brown jacket
+value = 15
+ac = 4
+max_stack = 1
+bonus = 2
+skill = Attraction
+heal_min = 0
+heal_max = 0
+

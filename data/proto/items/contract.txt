@@ -1,0 +1,10 @@
+name = Contract 
+description = A thin paper with lots of legal jargon
+value = 1
+ac = 0
+max_stack = 1
+bonus = 0
+bonus = 2
+skill = Awareness
+heal_min = 0
+heal_max = 0

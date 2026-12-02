@@ -1,234 +1,213 @@
-#include <ctype.h>
-#include <errno.h>
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <raylib.h>
-#include "util/gild_io.h"
-#include "util/gild_mem.h"
-#include "util/gild_log.h"
-#include "util/gild_string.h"
-#include "util/gild_math.h"
+
+#include "proto.h"
+#include "critter.h"
+#include "inventory.h"
+#include "stats.h"
 #include "util/gild_basic.h"
-#include "character.h"
+#include "util/gild_io.h"
+#include "util/gild_log.h"
+#include "util/gild_mem.h"
+#include "util/gild_string.h"
+static void item_parser(const struct Gild_ConfigPack *pack, void *ptr);
+static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr);
 
-#define CHARACTER_PROTO_PATH "data/proto/characters/"
-#define ITEM_PROTO_PATH "data/proto/items/"
+// Item file (one item per file):
+//   name        = Rusty Sword
+//   description = Better than nothing.
+//   value       = 15
+//   ac          = 0
+//   max_stack   = 1
+//   bonus       = 2
+//   skill       = Melee
+//   heal_min    = 0
+//   heal_max    = 0
+// Critter file (one critter per file):
+//   [critter]
+//   sprite_sheet = 3
+//   xp_to_give   = 25
+//   start_level  = 1
+//   direction    = 5              ; enum CritterDirection
+//   [stats]
+//   Power = 6                     ; STAT_LIST names -> stats.base
+//   Melee = 40                    ; DERIVED_LIST names -> stats.derived
+//   [inventory]
+//   item   = 1 1                  ; <item index> <count>, repeat for more
+//   hotbar = 1 0 2                ; item indices, up to HOTBAR_SIZE
+//   [anim]
+//   Walk.Up = 8 9 10 11           ; <animation>.<direction> = frames
+//   [anim_sheet]
+//   Walk.Up = 3                   ; <animation>.<direction> = sprite sheet index
+static bool critter_load(struct CritterPrototype *critter, const char *path);
+static bool item_load(struct ItemPrototype *item, const char *path);
 
-#define CHARACTER_PROTO_COUNT 5
-#define ITEM_PROTO_COUNT 5
-
-#define PROTO_STAT_MIN 1
-#define PROTO_STAT_MAX 20
-
-static struct ItemPrototype *iproto = NULL;
-static struct CharacterPrototype *cproto = NULL;
-static bool cproto_loaded[CHARACTER_PROTO_COUNT]; // false: no file, the slot is all zeroes
-
-static void cproto_parse(const struct Gild_ConfigPack *pack, void *ptr);
-static void iproto_parse(const struct Gild_ConfigPack *pack, void *ptr);
-
-// NULL for an id with no prototype (out of range, no file, or no name), so callers
-// can tell. It used to fall back to item 0, which made every NULL check dead and let
-// an unknown id act as item 0.
-const struct ItemPrototype *get_item_proto(u32 id){
-	if(!iproto || id >= ITEM_PROTO_COUNT || !iproto[id].name){return NULL;}
-	return &iproto[id];
+struct CritterPrototype *cprotos = NULL;
+struct ItemPrototype *iprotos = NULL;
+void load_protos(void){
+	static const char *const item_paths[] = {
+		#define X(name, path) path,
+		ITEM_PROTOS
+		#undef X
+	};
+	static const char *const critter_paths[] = {
+		#define X(name, path) path,
+		CRITTER_PROTOS
+		#undef X
+	};
+	iprotos = GILD_XCALLOC(ITEM_PROTO_COUNT, sizeof(struct ItemPrototype));
+	cprotos = GILD_XCALLOC(CRITTER_PROTO_COUNT, sizeof(struct CritterPrototype));
+	for(u32 i = 0; i < ITEM_PROTO_COUNT; i++){item_load(&iprotos[i], item_paths[i]);}
+	for(u32 i = 0; i < CRITTER_PROTO_COUNT; i++){critter_load(&cprotos[i], critter_paths[i]);}
 }
-
-// NULL for an id with no prototype (out of range or no file).
-const struct CharacterPrototype *get_character_proto(u32 id){
-	if(!cproto || id >= CHARACTER_PROTO_COUNT || !cproto_loaded[id]){return NULL;}
-	return &cproto[id];
-}
-void load_item_proto(){
-	if(iproto){
-		for(int i = 0; i < ITEM_PROTO_COUNT; i++){free(iproto[i].name); free(iproto[i].description);}
-		free(iproto);
-		iproto = NULL;
+const struct ItemPrototype *item_proto_get(u32 index){
+	if(!iprotos){GILD_LOG(GILD_INVALID_STATE, "item_proto_get called before load_protos"); return NULL;}
+	if(index >= ITEM_PROTO_COUNT){
+		GILD_LOG(GILD_OUT_OF_BOUNDS, "Item prototype %u out of range (count %u)", index, (u32)ITEM_PROTO_COUNT);
+		return NULL;
 	}
-	iproto = GILD_XCALLOC(ITEM_PROTO_COUNT, sizeof(struct ItemPrototype));
-	for(int i = 0; i < ITEM_PROTO_COUNT; i++){
-		char *path = gild_format_path(ITEM_PROTO_PATH, "ini", i);
-		if(!FileExists(path)){
-			GILD_LOG(GILD_NO_FILE, "No file %s", path);
-		} else {
-			iproto[i].max_stack = 1;
-			iproto[i].effective_skill = ITEM_NO_SKILL;
+	return &iprotos[index];
+}
+const struct CritterPrototype *critter_proto_get(u32 index){
+	if(!cprotos){GILD_LOG(GILD_INVALID_STATE, "critter_proto_get called before load_protos"); return NULL;}
+	if(index >= CRITTER_PROTO_COUNT){
+		GILD_LOG(GILD_OUT_OF_BOUNDS, "Critter prototype %u out of range (count %u)", index, (u32)CRITTER_PROTO_COUNT);
+		return NULL;
+	}
+	return &cprotos[index];
+}
+static bool critter_load(struct CritterPrototype *critter, const char *path){
+	return gild_config(critter, path, critter_parser);
+}
+static bool item_load(struct ItemPrototype *item, const char *path){
+	return gild_config(item, path, item_parser);
+}
+static s64 to_int(const struct Gild_ConfigPack *pack){
+	char *end;
+	s64 v = (s64)strtoll(pack->value, &end, 10);
+	if(end == pack->value || *end != '\0'){
+		GILD_LOG(GILD_PARSE, "[%s] %s: \"%s\" is not a number", pack->current_section, pack->key, pack->value);
+	}
+	return v;
+}
 
-			gild_config(&iproto[i], path, iproto_parse);
+static void item_parser(const struct Gild_ConfigPack *pack, void *ptr){
+	struct ItemPrototype *item = ptr;
+	const char *k = pack->key;
 
-			if(!iproto[i].name){GILD_LOG(GILD_PARSE, "%s: missing name", path);}
-			if(iproto[i].use_health_mod_min > iproto[i].use_health_mod_max){
-				GILD_LOG(GILD_PARSE, "%s: use_health_mod_min is above use_health_mod_max", path);
-			}
+	if     (!strcmp(k, "name"))       {free(item->name);        item->name        = gild_copy_alloc_str(pack->value, strlen(pack->value));}
+	else if(!strcmp(k, "description")){free(item->description); item->description = gild_copy_alloc_str(pack->value, strlen(pack->value));}
+	else if(!strcmp(k, "value"))      {item->value              = gild_safe_cast(u16, to_int(pack));}
+	else if(!strcmp(k, "ac"))         {item->AC                 = gild_safe_cast(s8,  to_int(pack));}
+	else if(!strcmp(k, "max_stack"))  {item->max_stack          = gild_safe_cast(s8,  to_int(pack));}
+	else if(!strcmp(k, "bonus"))      {item->bonus              = gild_safe_cast(s8,  to_int(pack));}
+	else if(!strcmp(k, "heal_min"))   {item->use_health_mod_min = gild_safe_cast(s16, to_int(pack));}
+	else if(!strcmp(k, "heal_max"))   {item->use_health_mod_max = gild_safe_cast(s16, to_int(pack));}
+	else if(!strcmp(k, "skill")){
+		static const char *const names[] = {
+			#define X(name) #name,
+			DERIVED_LIST
+			#undef X
+		};
+		for(u32 i = 0; i < ST_DERIVED_COUNT; i++){
+			if(!strcmp(names[i], pack->value)){item->effective_skill = (u8)i; return;}
 		}
-		free(path);
+		GILD_LOG(GILD_PARSE, "Unknown skill \"%s\"", pack->value);
 	}
+	else {GILD_LOG(GILD_IGNORED, "Unknown item key \"%s\"", k);}
 }
-void load_character_proto(){
-	if(cproto){free(cproto); cproto = NULL;}
-	cproto = GILD_XCALLOC(CHARACTER_PROTO_COUNT, sizeof(struct CharacterPrototype));
-	for(int i = 0; i < CHARACTER_PROTO_COUNT; i++){
-		cproto_loaded[i] = false;
-		char *path = gild_format_path(CHARACTER_PROTO_PATH, "ini", i);
-		if(!FileExists(path)){
-			GILD_LOG(GILD_NO_FILE, "No file %s", path);
-		} else {
-			cproto[i].sprite_w = 1;
-			cproto[i].sprite_h = 1;
 
-			cproto_loaded[i] = gild_config(&cproto[i], path, cproto_parse);
+// "<animation>.<direction>" -> that critter's animation, or NULL (logged).
+static struct CritterAnimation *anim_from_key(struct CritterPrototype *c, const char *k){
+	static const char *const anims[] = {
+		#define X(name) #name,
+		ANIMATION_LIST
+		#undef X
+	};
+	static const char *const dirs[] = {
+		#define X(name) #name,
+		DIRECTION_LIST
+		#undef X
+	};
+	const char *dot = strchr(k, '.');
+	if(!dot){GILD_LOG(GILD_PARSE, "Anim key \"%s\" should be <anim>.<direction>", k); return NULL;}
+	u32 a = 0, d = 0;
+	while(a < CritterAnimCount && (strncmp(anims[a], k, (size_t)(dot - k)) || anims[a][dot - k])){a++;}
+	while(d < DirCount && strcmp(dirs[d], dot + 1)){d++;}
+	if(a == CritterAnimCount || d == DirCount){GILD_LOG(GILD_PARSE, "Unknown anim key \"%s\"", k); return NULL;}
+	return &c->anim[CRITTER_ANIM_INDEX(d, a)];
+}
 
-			#define X(name) if(cproto[i].stat[ST_##name] == 0){GILD_LOG(GILD_PARSE, "%s: %s is missing or invalid", path, #name);}
+static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
+	struct CritterPrototype *c = ptr;
+	const char *sec = pack->current_section;
+	const char *k = pack->key;
+
+	if(!strcmp(sec, "critter")){
+		if(!strcmp(k, "xp_to_give"))  {c->xp_to_give         = gild_safe_cast(u32, to_int(pack));}
+		else if(!strcmp(k, "start_level")) {c->start_level        = gild_safe_cast(u32, to_int(pack));}
+		else if(!strcmp(k, "direction"))   {c->starting_direction = gild_safe_cast(u8,  to_int(pack)) % DirCount;}
+		else {GILD_LOG(GILD_IGNORED, "Unknown critter key \"%s\"", k);}
+	}
+	else if(!strcmp(sec, "stats")){
+		static const char *const base[] = {
+			#define X(name) #name,
 			STAT_LIST
 			#undef X
+		};
+		static const char *const derived[] = {
+			#define X(name) #name,
+			DERIVED_LIST
+			#undef X
+		};
+		for(u32 i = 0; i < ST_STAT_COUNT; i++){
+			if(!strcmp(base[i], k)){c->stats.base[i] = gild_safe_cast(s32, to_int(pack)); return;}
 		}
-		free(path);
+		for(u32 i = 0; i < ST_DERIVED_COUNT; i++){
+			if(!strcmp(derived[i], k)){c->stats.derived[i] = gild_safe_cast(s32, to_int(pack)); return;}
+		}
+		GILD_LOG(GILD_IGNORED, "Unknown stat \"%s\"", k);
 	}
-}
-
-// Parse helpers. Each logs its own error, naming the key and the bad value.
-
-// Case-insensitive, so "Power", "power" and "POWER" all match.
-static bool matches(const char *a, const char *b){
-	while(*a && *b){
-		if(tolower((unsigned char)*a) != tolower((unsigned char)*b)){return false;}
-		a++;
-		b++;
+	else if(!strcmp(sec, "inventory")){
+		char *p = (char *)pack->value; // strtoll only reads through it
+		if(!strcmp(k, "item")){
+			struct ItemStack stack;
+			stack.idx   = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+			stack.count = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+			if(stack.count == 0){stack.count = 1;}
+			u32 n = gild_safe_add(c->inv.inv_count, (u32)1);
+			c->inv.inv = GILD_XREALLOC(c->inv.inv, gild_safe_mult((size_t)n, sizeof(struct ItemStack)));
+			c->inv.inv[c->inv.inv_count] = stack;
+			c->inv.inv_count = n;
+		}
+		else if(!strcmp(k, "hotbar")){
+			for(u32 i = 0; i < HOTBAR_SIZE && *p; i++){
+				c->inv.hotbar[i] = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+			}
+		}
+		else {GILD_LOG(GILD_IGNORED, "Unknown inventory key \"%s\"", k);}
 	}
-	return *a == '\0' && *b == '\0';
-}
-
-static bool read_int(const struct Gild_ConfigPack *pack, long long lo, long long hi, long long *out){
-	char *end;
-	errno = 0;
-	long long v = strtoll(pack->value, &end, 10);
-	if(end == pack->value || *end != '\0' || errno == ERANGE || v < lo || v > hi){
-		GILD_LOG(GILD_PARSE, "%s = '%s' should be a whole number from %lld to %lld", pack->key, pack->value, lo, hi);
-		return false;
-	}
-	*out = v;
-	return true;
-}
-
-// "x y w h": four whole numbers, w and h above 0.
-static bool read_rect_s16(const struct Gild_ConfigPack *pack, gild_rec_s16 *out){
-	const char *s = pack->value;
-	gild_rec_s16 r = {0};
-	bool good = true;
-	for(int i = 0; good && i < 4; i++){
+	else if(!strcmp(sec, "anim")){
+		struct CritterAnimation *anim = anim_from_key(c, k);
+		if(!anim){return;}
+		free(anim->frames);
+		anim->frames = NULL;
+		anim->frame_count = 0;
+		char *p = (char *)pack->value;
 		char *end;
-		errno = 0;
-		long long v = strtoll(s, &end, 10);
-		good = end != s && errno != ERANGE && v >= INT16_MIN && v <= INT16_MAX;
-		r.e[i] = (s16)v;
-		s = end;
-	}
-	while(*s == ' ' || *s == '\t'){s++;}
-	if(!good || *s != '\0' || r.w <= 0 || r.h <= 0){
-		GILD_LOG(GILD_PARSE, "%s = '%s' should be four whole numbers: x y w h (w and h above 0)", pack->key, pack->value);
-		return false;
-	}
-	*out = r;
-	return true;
-}
-
-// Skill names come from SKILL_LIST, so "melee" is ST_Melee. "none" means no skill.
-static bool read_skill(const struct Gild_ConfigPack *pack, u8 *out){
-	if(matches(pack->value, "none")){*out = ITEM_NO_SKILL; return true;}
-	#define X(name) if(matches(pack->value, #name)){*out = ST_##name; return true;}
-	SKILL_LIST
-	#undef X
-	GILD_LOG(GILD_PARSE, "%s = '%s' is not a skill", pack->key, pack->value);
-	return false;
-}
-
-// Replaces the string rather than leaking it if the key appears twice.
-static void read_str(char **dst, const char *value){
-	free(*dst);
-	*dst = gild_copy_alloc_str(value, strlen(value));
-}
-
-// ---------------------------------------------------------------------------
-// Parsers: one file per prototype, keys are the struct field names.
-// ---------------------------------------------------------------------------
-
-// data/proto/characters/<id>.ini
-//   power = 6             (all eight stats from STAT_LIST, 1 to 20)
-//   agility = 12
-//   ...
-//   collision = 0 0 32 48
-//   sprite_index = 14
-//   sprite_w = 4
-//   sprite_h = 8
-static void cproto_parse(const struct Gild_ConfigPack *pack, void *ptr){
-	struct CharacterPrototype *p = ptr;
-	const char *k = pack->key;
-	long long v;
-
-	// Stats: the key is the stat's name from STAT_LIST, e.g. "power = 6".
-	#define X(name) \
-		if(matches(k, #name)){ \
-			if(read_int(pack, PROTO_STAT_MIN, PROTO_STAT_MAX, &v)){p->stat[ST_##name] = (s8)v;} \
-			return; \
+		for(;;){
+			s64 f = (s64)strtoll(p, &end, 10);
+			if(end == p){break;}
+			p = end;
+			u32 n = gild_safe_add(anim->frame_count, (u32)1);
+			anim->frames = GILD_XREALLOC(anim->frames, gild_safe_mult((size_t)n, sizeof(u32)));
+			anim->frames[anim->frame_count] = gild_safe_cast(u32, f);
+			anim->frame_count = n;
 		}
-	STAT_LIST
-	#undef X
-
-	if(matches(k, "collision")){read_rect_s16(pack, &p->collision);}
-	else if(matches(k, "sprite_index")){
-		if(read_int(pack, 0, UINT32_MAX, &v)){p->sprite_index = (u32)v;}
 	}
-	// sprite_w/h are u8: anything over 255 used to wrap (300 became 44).
-	else if(matches(k, "sprite_w")){
-		if(read_int(pack, 1, UINT8_MAX, &v)){p->sprite_w = (u8)v;}
+	else if(!strcmp(sec, "anim_sheet")){
+		struct CritterAnimation *anim = anim_from_key(c, k);
+		if(anim){anim->sprite_sheet_index = gild_safe_cast(u32, to_int(pack));}
 	}
-	else if(matches(k, "sprite_h")){
-		if(read_int(pack, 1, UINT8_MAX, &v)){p->sprite_h = (u8)v;}
-	}
-	else{
-		GILD_LOG(GILD_IGNORED, "Unknown character key '%s' ignored", k); // usually a typo
-	}
-}
-
-// data/proto/items/<id>.ini
-//   name = Dagger
-//   description = A shiny dagger. Please don't eat.
-//   value = 5
-//   effective_skill = melee      (a name from SKILL_LIST, or none)
-//   use_health_mod_min = -6
-//   use_health_mod_max = -2
-//   AC = 0
-//   max_stack = 1
-//   bonus = 0
-static void iproto_parse(const struct Gild_ConfigPack *pack, void *ptr){
-	struct ItemPrototype *p = ptr;
-	const char *k = pack->key;
-	long long v;
-
-	if(matches(k, "name")){read_str(&p->name, pack->value);}
-	else if(matches(k, "description")){read_str(&p->description, pack->value);}
-	else if(matches(k, "value")){
-		if(read_int(pack, 0, UINT16_MAX, &v)){p->value = (u16)v;}
-	}
-	else if(matches(k, "effective_skill")){read_skill(pack, &p->effective_skill);}
-	else if(matches(k, "use_health_mod_min")){
-		if(read_int(pack, INT16_MIN, INT16_MAX, &v)){p->use_health_mod_min = (s16)v;}
-	}
-	else if(matches(k, "use_health_mod_max")){
-		if(read_int(pack, INT16_MIN, INT16_MAX, &v)){p->use_health_mod_max = (s16)v;}
-	}
-	else if(matches(k, "AC")){
-		if(read_int(pack, INT8_MIN, INT8_MAX, &v)){p->AC = (s8)v;}
-	}
-	else if(matches(k, "max_stack")){
-		if(read_int(pack, 1, INT8_MAX, &v)){p->max_stack = (s8)v;}
-	}
-	else if(matches(k, "bonus")){
-		if(read_int(pack, INT8_MIN, INT8_MAX, &v)){p->bonus = (s8)v;}
-	}
-	else{
-		GILD_LOG(GILD_IGNORED, "Unknown item key '%s' ignored", k); // usually a typo
-	}
+	else {GILD_LOG(GILD_IGNORED, "Unknown section [%s]", sec);}
 }

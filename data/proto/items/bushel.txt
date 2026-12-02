@@ -1,0 +1,9 @@
+name = Bushel
+description = The currency of Plamol
+value = 1
+ac = 0
+max_stack = 10000
+bonus = 0
+skill = Melee
+heal_min = -1
+heal_max = -1
