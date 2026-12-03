@@ -44,14 +44,14 @@ set(GILD_SOURCES
 add_executable(app
 	${GILD_SOURCES}
 	src/camera.c
-	src/character.c
-	src/dialogue.c
-	src/flag.c
+	src/critter.c
 	src/instance.c
+	src/inventory.c
 	src/main.c
+	src/map.c
 	src/proto.c
-	src/save.c
-	src/save_version.c
+	src/serialize.c
+	src/stats.c
 )
 
 target_include_directories(app PRIVATE

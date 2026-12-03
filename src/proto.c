@@ -57,7 +57,7 @@ void load_protos(void){
 	};
 	iprotos = GILD_XCALLOC(ITEM_PROTO_COUNT, sizeof(struct ItemPrototype));
 	cprotos = GILD_XCALLOC(CRITTER_PROTO_COUNT, sizeof(struct CritterPrototype));
-	for(u32 i = 0; i < ITEM_PROTO_COUNT; i++){item_load(&iprotos[i], item_paths[i]);}
+	for(u32 i = 1; i < ITEM_PROTO_COUNT; i++){item_load(&iprotos[i], item_paths[i]);}
 	for(u32 i = 0; i < CRITTER_PROTO_COUNT; i++){critter_load(&cprotos[i], critter_paths[i]);}
 }
 const struct ItemPrototype *item_proto_get(u32 index){
@@ -75,6 +75,24 @@ const struct CritterPrototype *critter_proto_get(u32 index){
 		return NULL;
 	}
 	return &cprotos[index];
+}
+void free_protos(void){
+	if(iprotos){
+		for(u32 i = 0; i < ITEM_PROTO_COUNT; i++){
+			free(iprotos[i].name);
+			free(iprotos[i].description);
+		}
+		free(iprotos);
+		iprotos = NULL;
+	}
+	if(cprotos){
+		for(u32 i = 0; i < CRITTER_PROTO_COUNT; i++){
+			free(cprotos[i].inv.inv);
+			for(u32 a = 0; a < DirCount * CritterAnimCount; a++){free(cprotos[i].anim[a].frames);}
+		}
+		free(cprotos);
+		cprotos = NULL;
+	}
 }
 static bool critter_load(struct CritterPrototype *critter, const char *path){
 	return gild_config(critter, path, critter_parser);

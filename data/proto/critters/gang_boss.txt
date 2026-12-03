@@ -15,7 +15,7 @@ Social = 12
 
 [inventory]
 item = 3 1
-hotbar = 4 1 5 1
+hotbar = 4 5
 
 [anim_sheet]
 Idle.Up = 0

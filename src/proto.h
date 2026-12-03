@@ -9,7 +9,7 @@
 	X(Treyomic, "data/proto/items/the_treyomic.txt")\
 	X(Contract, "data/proto/items/contract.txt")\
 	X(Jacket, "data/proto/items/jacket.txt")\
-	X(Knife, "data/proto/items/knife,txt")
+	X(Knife, "data/proto/items/knife.txt")
 #define CRITTER_PROTOS\
 	X(Player, "data/proto/critters/player.txt")\
 	X(Angeline, "data/proto/critters/angeline.txt")\
@@ -36,7 +36,7 @@ struct ItemPrototype{
 	u16 value;
 	u8 effective_skill;
 	s8 AC;
-	s8 max_stack;
+	s32 max_stack;
 	s8 bonus;
 	
 	char *name;
@@ -74,3 +74,4 @@ const struct ItemPrototype    *item_proto_get(u32 index);
 const struct CritterPrototype *critter_proto_get(u32 index);
 
 void load_protos(void);
+void free_protos(void);

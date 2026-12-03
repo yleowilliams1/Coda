@@ -3,7 +3,6 @@ description = A beautiful first edition of the The Treyomic
 value = 100
 ac = 0
 max_stack = 1
-bonus = 0
 bonus = 2
 skill = Luck
 heal_min = 0
