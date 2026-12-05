@@ -52,6 +52,7 @@ add_executable(app
 	src/proto.c
 	src/serialize.c
 	src/stats.c
+	src/textures.c
 )
 
 target_include_directories(app PRIVATE

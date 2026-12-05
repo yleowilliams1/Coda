@@ -41,5 +41,4 @@ struct CritterInstance{
 struct CritterInstanceStore{
 	struct CritterInstance inst[CRITTER_INSTANCE_COUNT];
 };
-
 void free_critter_instance_store(struct CritterInstanceStore *s);
