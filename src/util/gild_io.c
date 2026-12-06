@@ -36,6 +36,18 @@ static wchar_t *utf8_to_wide(const char *s){
 }
 #endif
 
+bool io_array(struct Gild_IO *io, u32 *count, void **arr, size_t elem, u32 max_items){
+	if(!gild_io_u32(io, count)){return false;}
+	if(io->writing){return true;}
+	if(*count > max_items){
+		GILD_LOG(GILD_CORRUPT, "Has %u objects in one list, limit is %u", *count, (u32)max_items);
+		*count = 0;
+		io->ok = false;
+		return false;
+	}
+	*arr = *count ? GILD_XCALLOC(*count, elem) : NULL;
+	return true;
+}
 FILE *gild_fopen(const char *path, const char *mode){
 	if(!path || !mode){GILD_LOG(GILD_IS_NULL, "Passed NULL path or mode to gild_fopen"); return NULL;}
 #if defined(_WIN32)

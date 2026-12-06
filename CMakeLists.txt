@@ -45,8 +45,11 @@ add_executable(app
 	${GILD_SOURCES}
 	src/camera.c
 	src/critter.c
+	src/dialogue_file.c
+	src/game.c
 	src/instance.c
 	src/inventory.c
+	src/isometric.c
 	src/main.c
 	src/map.c
 	src/proto.c

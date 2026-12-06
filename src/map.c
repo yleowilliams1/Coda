@@ -27,7 +27,6 @@
 
 static size_t tile_count(u32 w, u32 h);
 static bool map_alloc(struct Map *m, u32 w, u32 h);
-static bool io_array(struct Gild_IO *io, u32 *count, void **arr, size_t elem);
 static bool point_in_ceiling(Vector2 tile, const struct MapCeiling *c);
 static int compare_draw(const void *a, const void *b);
 
@@ -131,6 +130,7 @@ bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_positi
 	return true;
 }
 bool io_map(struct Gild_IO *io, struct Map *m){
+	if(!m){return false;}
 	u32 ver = MAP_FILE_VERSION;
 	if(!gild_io_header(io, MAP_MAGIC, &ver, NULL)){return false;}
 	if(ver != MAP_FILE_VERSION){
@@ -158,7 +158,7 @@ bool io_map(struct Gild_IO *io, struct Map *m){
 	}
 
 
-	if(!io_array(io, &m->prop_count, (void **)&m->props, sizeof(*m->props))){return false;}	
+	if(!io_array(io, &m->prop_count, (void **)&m->props, sizeof(*m->props), MAP_MAX_OBJECTS)){return false;}	
 	for(u32 i = 0; i < m->prop_count && io->ok; i++){
 		struct MapProp *p = &m->props[i];
 		gild_io_u32(io, &p->x);
@@ -166,7 +166,7 @@ bool io_map(struct Gild_IO *io, struct Map *m){
 		gild_io_u32(io, &p->sprite);
 	}
 
-	if(!io_array(io, &m->character_count, (void **)&m->characters, sizeof(*m->characters))){return false;}
+	if(!io_array(io, &m->character_count, (void **)&m->characters, sizeof(*m->characters), MAP_MAX_OBJECTS)){return false;}
 	for(u32 i = 0; i < m->character_count && io->ok; i++){
 		struct MapCharacter *ch = &m->characters[i];
 		gild_io_u32(io, &ch->prototype);
@@ -178,7 +178,7 @@ bool io_map(struct Gild_IO *io, struct Map *m){
 		}
 	}
 
-	if(!io_array(io, &m->ceiling_count, (void **)&m->ceilings, sizeof(*m->ceilings))){return false;}
+	if(!io_array(io, &m->ceiling_count, (void **)&m->ceilings, sizeof(*m->ceilings), MAP_MAX_OBJECTS)){return false;}
 	for(u32 i = 0; i < m->ceiling_count && io->ok; i++){
 		struct MapCeiling *ce = &m->ceilings[i];
 		gild_io_u32(io, &ce->x);
@@ -189,7 +189,7 @@ bool io_map(struct Gild_IO *io, struct Map *m){
 		gild_io_u32(io, &ce->sprite_sheet);
 	}
 
-	if(!io_array(io, &m->transition_count, (void **)&m->transitions, sizeof(*m->transitions))){return false;}
+	if(!io_array(io, &m->transition_count, (void **)&m->transitions, sizeof(*m->transitions), MAP_MAX_OBJECTS)){return false;}
 	for(u32 i = 0; i < m->transition_count && io->ok; i++){
 		struct MapTransition *t = &m->transitions[i];
 		gild_io_u32(io, &t->x);
@@ -232,18 +232,6 @@ static bool map_alloc(struct Map *m, u32 w, u32 h){
 		n.floors[i] = MAP_TILE_NONE;
 	}
 	*m = n;
-	return true;
-}
-static bool io_array(struct Gild_IO *io, u32 *count, void **arr, size_t elem){
-	if(!gild_io_u32(io, count)){return false;}
-	if(io->writing){return true;}
-	if(*count > MAP_MAX_OBJECTS){
-		GILD_LOG(GILD_CORRUPT, "Map has %u objects in one list, limit is %u", *count, (u32)MAP_MAX_OBJECTS);
-		*count = 0;
-		io->ok = false;
-		return false;
-	}
-	*arr = *count ? GILD_XCALLOC(*count, elem) : NULL;
 	return true;
 }
 static bool point_in_ceiling(Vector2 tile, const struct MapCeiling *c) {

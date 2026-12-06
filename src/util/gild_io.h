@@ -85,7 +85,7 @@ GILD_API bool gild_io_s32(struct Gild_IO *io, s32 *v);
 GILD_API bool gild_io_s64(struct Gild_IO *io, s64 *v);
 
 GILD_API bool gild_io_bytes(struct Gild_IO *io, void *buf, size_t n);
-
+GILD_API bool io_array(struct Gild_IO *io, u32 *count, void **arr, size_t elem, u32 max_items);
 // Strings: u32 byte length, then the bytes (no terminator).
 // Writing: NULL and "" are both written as length 0.
 // Reading: mallocs the string into *s (caller frees); length 0 reads back as NULL.
