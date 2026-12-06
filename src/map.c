@@ -45,9 +45,10 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 			const struct CritterAnimation *anim = &proto->anim[CRITTER_ANIM_INDEX(instance->direction, instance->animation)];
 
 			item->t = character_texture_get(anim->sprite_sheet_index);
+			Vector2 world = map_tile_to_world(instance->tile.x, instance->tile.y, TILE_W, TILE_H);
 			item->top_left_position = (Vector2){
-				.x = (instance->tile.x * TILE_W) + instance->offset_from_tile.x,
-				.y = (instance->tile.y * TILE_H) + instance->offset_from_tile.y,
+				.x = world.x + instance->offset_from_tile.x,
+				.y = world.y + instance->offset_from_tile.y,
 			};
 			item->width = anim->frame_count;
 			item->index = (instance->frame_cursor < anim->frame_count) ? anim->frames[instance->frame_cursor] : 0;
@@ -57,10 +58,7 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 		for(int i = 0; i < (int)m->prop_count; i++){
 			struct DrawItem *item = &m->draw_items[i + m->character_count];	
 			item->t = map_texture_get(m->props[i].sprite);
-			item->top_left_position = (Vector2){
-				.x = (m->props[i].x * TILE_W),
-				.y = (m->props[i].y * TILE_H),
-			};
+			item->top_left_position = map_tile_to_world(m->props[i].x, m->props[i].y, TILE_W, TILE_H);
 			item->width = 1; 
 			item->index = 0; 
 		}	
