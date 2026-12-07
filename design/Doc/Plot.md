@@ -1,0 +1,3 @@
+### Whats the goal of the game?
+The goal of Plamol can be broken down into a tertiary element, and a primary element. The tertiary element is economic survival, making enough money to feed oneself and have a home to sleep in. While the primary goal, which slowly replaces the tertiary goal in importance, is resolving the political corruption Plamol, and finding out how Plamol got to the state it's in.
+### 

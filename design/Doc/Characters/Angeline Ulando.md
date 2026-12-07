@@ -1,0 +1,8 @@
+1### Background
+Angeline was the child of a wealthy sect of land owners, a product of a hundred years of inbreeding which ended after the collapse. Growing up in [[Apriale]] Angeline found comfort in the individuality of [[Dominic Ulando]]. She often found the chaos of home a cataclysm of everything he found repulsive, so grew quite attached to Dominic. They began a more intimidate relationship in their 20s, and by their 30s they were wed. An important reality of Angeline is she is no attracted to Dominic, she loves him, but one loves family. She feels little to no romantic attraction to him, but is unable to comprehend that romantic love differs from familial. Unfortunately she is unhappy in her marriage, she finds that she cannot look Dominic in the eyes anymore, for she would cry at the thought of falling out of love with the only man who brought her comfort in the world. It's a sad reality for Angeline, one which she cannot admit to herself.
+### Personality
+Angeline is a woman in termoil, she finds little strength to speak, and when she does she fears it may bring up emotions which she would rather not think of. A woman of few words, and fewer words of meaning, Angeline speaks of the weather, and the harvest, and the coming holidays and nothing more. She speaks of her husband almost like a distant object of want, something to desire like a mansion, or a brilliant car, and not an intimate partner. Angeline wishes nothing less than to be a care free house-wife, to find solace in a home of her own making, one where is comfort and kindness. She feels that is the case with Dominic, but does not believe it. 
+
+## Involved Quests
+[[Dominics Debt]]
+[[Jeffersons Book]]

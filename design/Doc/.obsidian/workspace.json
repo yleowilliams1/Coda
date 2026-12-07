@@ -1,0 +1,226 @@
+{
+  "main": {
+    "id": "c499be123f45bbc6",
+    "type": "split",
+    "children": [
+      {
+        "id": "9ae82489cf7e992f",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "700655540271d458",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "Areas/Hermits Layer.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "Hermits Layer"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "3305bcb696f61cfe",
+    "type": "split",
+    "children": [
+      {
+        "id": "ccc93f2fae23e007",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "0a658231501b16b8",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "9f04ca5cd2707dba",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "e2163bf3fea74acc",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 200
+  },
+  "right": {
+    "id": "d00a40020109ab73",
+    "type": "split",
+    "children": [
+      {
+        "id": "4beb8694bf3ed0dc",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "4a9eb7e33c6a9424",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "Effects.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
+            }
+          },
+          {
+            "id": "7021c6dd238d0e7f",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "Effects.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
+            }
+          },
+          {
+            "id": "f185c8f54558e60d",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "9c6f71e65bae3e3f",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "d02bf917a0dd7d28",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "Effects.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "700655540271d458",
+  "lastOpenFiles": [
+    "Eco Systems.md",
+    "System.md",
+    "Quests/Gang Messenger.md",
+    "Quests/Jeffersons Book.md",
+    "Quests/Dominics Debt.md",
+    "World/Gallogermanie.md",
+    "Plot.md",
+    "Characters/Visiting Lenorel.md",
+    "World/Bushels.md",
+    "Pitch.md",
+    "Characters/Dominic Ulando.md",
+    "Characters/Gang Boss.md",
+    "Characters/Jefferson.md",
+    "Characters/Store Owner.md",
+    "Images/Pasted image 20261129164136.png",
+    "Characters/Colonial Pilnoral.md",
+    "Characters/Angeline Ulando.md",
+    "Vision Statement.md",
+    "Areas/Hermits Layer.md",
+    "Core Story.md",
+    "The Travellers.md",
+    "World",
+    "Areas/Apriale.md",
+    "Quests",
+    "Areas/Outer Plamol.md",
+    "Images",
+    "Areas",
+    "Characters",
+    "Terms.md",
+    "Writing Guide.md",
+    "file:/home/Leo/Downloads/cli_reference.md",
+    "Story.md"
+  ]
+}

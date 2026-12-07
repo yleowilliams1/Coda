@@ -1,0 +1,28 @@
+![[Pasted image 20261129164136.png|280]]
+Jacobus Zaffius, 1611 by Frans Hals.
+
+## Background
+Colonial is the mastermind behind the 50 year rise of Plamol as **THE** technical powerhouse of the country. He is more icon than man in the eyes of the people. Colonial grew up in the pre-collapse world, once society collapsed and the structure of post-collapse Gallogermanian society formed, Colonial took the opportunity to champion himself as a the man of the people. He was elected at age 20 as governor of domestic matters in at the time Stuttgart. By the time he was 30 he had amassed a reputation as a fair and kind voice of democracy, and was pushed into more and more authoritative powers. Stuttgart thought of itself as a reverse dominance society. So Colonial never escaped the position of govenor of domestic matter, even in his eighties where he truly ruled Plamol, he was always the govenor of domestic affairs. By his 40s he had written a memoir, titled 'Thoughts on the Creation of Civil Society', a manifesto of the power of technology. Having grown up as a potato farmer Colonial found the advent of 'civilized technology' as he called it, breathtaking. It took up the majority of his work in his 40s toiling away at his magnum opus, a philosophical extravaganza. Upon release it was largly forgotten, selling few copies. Even so by his 50s he had implemented many of his theories on the connection between technical dominance and civil societies. By his 60s he published a second edition, with over a thousand more words on the impact french enlightenment thinkers had on him. By his 70s he was the arbiture of power, he had produced a machine of technographic dominance, he was the genius behind the success of Plamol, and the ruiner of the failures of the other communes. Plamol was named after him upon the release of his second edition, Pilnoral meant the thinker, it echoed the anthropologists who named man homo sapien. Plamol was the name of The Creator, it's linguistic root was thinker, translating quite literally to The man who not but a thinker, but the not but is a masculine, 'amo' instead of 'ame', so its translation is more like 'The thinking man who destroys', or The Creator. Colonial goes by Colonial as Pilnoral soon became the name of a profession, and fell out of use as a name. 
+
+## Personality
+Colonial is a creation of the past. He embodies everything that Germany once was. He is efficient, thoughtful, but often cold and distant. He holds his voice when he can, speaking only when necessary. His language as seen in his book is clear, concise, and lacking in jargon. He can blend into a crowd, be forgotten. Many people forget they even spoke with him. 
+
+Colonial is someone who pities himself, thats the core of everything he does. He is sad at his past and wished he could live the lives of the young today. He wished he spent his childhood playing in Plamol and not building it. The conflict is that no matter how great he makes Plamol, he will never be able to experience like a child born in it would. So part of him wishes to destory it. He is sensitive to the thought of death, it scares is the most of all. He believes because of his theory of technological dominance that if he turns Plamol into a technological super state, then gallogermanie will never collapse, because it will be in a constant battle to be better than Plamol, and then to better than who was better than Plamol, and over and over again. He is afraid of techonological collapse again, and wants to produce a system where it would be impossible to collapse. 
+## Politics
+
+Colonial believes in the theory of technological dominance. The idea that a functional society is a society which dominates it's neighbors technologically. The main idea is that if technology is assumed to be the producer of commodities, and the more commodities a society has, the less it needs to struggle to produce more commodities, then it's the dominant force of the area. But a functional structure must adapt to survive, so the idea is that there needs t o be a dominant force to produce the lack of surplus in the surrounding communities, so thus technology is then developed in those societies which need surplus value, technology stronger than the dominant society, and thus that society becomes the dominant society, and over and over again. 
+
+This theory is invariably flawed and wrong, Colonial misunderstands the variable of labour in the production of commodities. He also assumes that societies whose labour is all necessary labour, is capable of producing technology better than those with surplus value. And alot of other things which I won't list here. 
+
+Colonials core ideological opponenet is the Lenoral. The lenoral believe the core ofa functional society is one which idolized information. Knowledge of things. This is largly a product of the massive collapse of the information network, and this ideology is fundementally incompatible with colonial. For them social evolution comes from learning from the past, where as for Colonial social evolution comes from being stronger than the past. 
+
+## Writing Guide
+Focus on short meaningful spurts, keep a clear rhythm between constants, and don't use jargon. 
+
+Colonial is a very interpersonal man, so start sentences from his perspective. Start with 'I 'verb''. A good pattern is
+
+"Describe emotion." - "Elaborate how that effects someone else."
+
+### Examples
+"I have no... quarrel. That is, for the so-called proletariat. I seek not to oppress. But to elevate, and bring forth thou potential."
+"I seek to bring Plamol to my fruition! It is not to be thought off such. It angers me that you would say that of my home."
