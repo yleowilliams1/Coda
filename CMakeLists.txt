@@ -43,7 +43,9 @@ set(GILD_SOURCES
 
 add_executable(app
 	${GILD_SOURCES}
+	src/ai.c
 	src/camera.c
+	src/combat.c
 	src/critter.c
 	src/dialogue_file.c
 	src/game.c
@@ -53,7 +55,6 @@ add_executable(app
 	src/main.c
 	src/map.c
 	src/proto.c
-	src/serialize.c
 	src/stats.c
 	src/textures.c
 )

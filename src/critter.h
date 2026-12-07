@@ -15,6 +15,10 @@
 #define ANIMATION_LIST\
 	X(Idle)\
 	X(Run)
+#define FLAG_LIST\
+	X(Dead)\
+	X(Hostile)\
+	X(Lootable)
 enum CritterDirection{
 	#define X(name) name,
 	DIRECTION_LIST

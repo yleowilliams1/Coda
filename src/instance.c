@@ -1,15 +1,214 @@
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
-
+#include "inventory.h"
+#include "stats.h"
 #include "instance.h"
+#include "proto.h"
+#include "util/gild_io.h"
 #include "util/gild_basic.h"
 #include "util/gild_log.h"
-
-void free_critter_instance_store(struct CritterInstanceStore *s){
-	if(!s){GILD_LOG(GILD_IS_NULL, "Passed NULL store"); return;}
-	for(u32 i = 0; i < CRITTER_INSTANCE_COUNT; i++){
-		free(s->inst[i].active_inventory.inv);
-		free(s->inst[i].path.path);
+#include "util/gild_mem.h"
+#define SAVE_MAGIC "SAVEEPIC"
+#define SAVE_PATH "data/save/"
+#define SAVE_VERSION 1
+#define SAVE_MAX_INST 65536
+#define SAVE_MAX_INV  4096
+static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file);
+void free_instance(struct CritterInstance *i){
+	if(!i){return;}
+	if(i->active_inventory.inv){free(i->active_inventory.inv);}
+	if(i->path.path){free(i->path.path);}
+	*i = (struct CritterInstance){0};
+}
+void free_store(struct CritterInstanceStore *s){
+	for(u32 i = 0; i < s->instance_count; i++){
+		free_instance(&s->instances[i]);
 	}
-	memset(s, 0, sizeof(*s));
+	free(s->instances);
+	free(s);
+}
+struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file){
+	if(!reg && !save_file){return NULL;}
+	// Wants to load from disk
+	if(save_file){
+		struct CritterInstanceStore *store = NULL;
+		if(!serialize_store(&store, false, *save_file)){free_store(store); return NULL;}
+		else {return store;}
+	} else if(reg){
+		struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
+		if(!reg->prototypes || reg->instance_count == 0){return NULL;}
+		store->instances = GILD_XCALLOC(reg->instance_count, sizeof(struct CritterInstance));
+		store->allocated = reg->instance_count;
+		store->instance_count = reg->instance_count;
+		store->next_uid = 1;
+
+		for(u32 i = 0 ;i  < reg->instance_count; i++){
+			if(!valid_critter_proto(reg->prototypes[i])){
+				GILD_LOG(GILD_IS_NULL, "Invalid prototype id");	
+				continue;
+			}			
+			
+			const struct CritterPrototype *proto = critter_proto_get(reg->prototypes[i]);
+			if(!proto){
+				GILD_LOG(GILD_IS_NULL, "Invalid prototype id");	
+				continue;
+			}	
+			
+			memcpy(&store->instances[i].active_inventory, &proto->inv, sizeof(struct Inventory));
+			store->instances[i].prototype_index = reg->prototypes[i];
+			store->instances[i].uid = store->next_uid;
+			store->next_uid++;
+			
+			store->instances[i].current_hp = GetDerivedStatLive(&proto->stats, DT_MaxHealth);
+			store->instances[i].start_level = proto->start_level;
+		}	
+		if(reg->prototypes){free(reg->prototypes); reg->prototypes = NULL;}	
+		return store;
+	}
+	return NULL;
+}
+
+static void io_stats(struct Gild_IO *io, struct Stats *st) {
+	for (u32 i = 0; i < ST_STAT_COUNT; i++) {
+		gild_io_s32(io, &st->base[i]);
+	}
+	for (u32 i = 0; i < DT_DERIVED_COUNT; i++) {
+		gild_io_s32(io, &st->derived[i]);
+	}
+}
+
+static void io_inventory(struct Gild_IO *io, struct Inventory *inv) {
+	for (u32 i = 0; i < HOTBAR_SIZE; i++) {
+		gild_io_u32(io, &inv->hotbar[i]);
+	}
+
+	if (io->writing) {
+		u32 count = inv->inv_count;
+		gild_io_u32(io, &count);
+		for (u32 i = 0; i < count && io->ok; i++) {
+			gild_io_u32(io, &inv->inv[i].idx);
+			gild_io_u32(io, &inv->inv[i].count);
+		}
+		return;
+	}
+
+	u32 count = 0;
+	if (!gild_io_u32(io, &count)) { return; }
+	if (count > SAVE_MAX_INV) {
+		GILD_LOG(GILD_CORRUPT, "Inventory count %u exceeds limit %u", count, (u32)SAVE_MAX_INV);
+		io->ok = false;
+		return;
+	}
+
+	free(inv->inv);
+	inv->inv = NULL;
+	inv->inv_count = 0;
+
+	if (count > 0) {
+		inv->inv = GILD_XCALLOC(count, sizeof(*inv->inv));
+		inv->inv_count = count;
+		for (u32 i = 0; i < count && io->ok; i++) {
+			gild_io_u32(io, &inv->inv[i].idx);
+			gild_io_u32(io, &inv->inv[i].count);
+		}
+	}
+}
+
+static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst) {
+	io_inventory(io, &inst->active_inventory);
+	io_stats(io, &inst->permanent_stat_mod);
+
+	gild_io_bytes(io, &inst->offset_from_tile, sizeof(inst->offset_from_tile));
+	gild_io_u32(io, &inst->tile.x);
+	gild_io_u32(io, &inst->tile.y);
+
+	gild_io_u32(io, &inst->prototype_index);
+	gild_io_u32(io, &inst->uid);
+
+	gild_io_s32(io, &inst->current_hp);
+	gild_io_s32(io, &inst->current_ap);
+	gild_io_s32(io, &inst->current_xp);
+	gild_io_u32(io, &inst->start_level);
+
+	/* path is intentionally skipped; path_cursor is serialized */
+	gild_io_u32(io, &inst->path_cursor);
+
+	gild_io_u16(io, &inst->animation);
+	gild_io_u16(io, &inst->frame_cursor);
+	gild_io_u8(io, &inst->direction);
+}
+
+static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file) {
+	char path[512];
+	snprintf(path, sizeof(path), "%s%u%s", SAVE_PATH, save_file, ".istore");
+
+	FILE *f = gild_fopen(path, write ? "wb" : "rb");
+	if (!f) {
+		GILD_LOG(GILD_NO_FILE, "Can't open %s", path);
+		return false;
+	}
+
+	struct Gild_IO io = gild_io_begin(f, write);
+	u32 ver = SAVE_VERSION;
+	gild_io_header(&io, SAVE_MAGIC, &ver, NULL);
+	if (io.ok && ver != SAVE_VERSION) {
+		GILD_LOG(GILD_VERSION_MISMATCH, "%s is version %u, expected %u", path, ver, SAVE_VERSION);
+		io.ok = false;
+	}
+
+	if (write) {
+		if (!store_ptr || !*store_ptr) {
+			io.ok = false;
+		} else {
+			struct CritterInstanceStore *s = *store_ptr;
+			u32 count = s->instance_count;
+			u32 next_uid = s->next_uid;
+			gild_io_u32(&io, &count);
+			gild_io_u32(&io, &next_uid);
+			for (u32 i = 0; i < count && io.ok; i++) {
+				io_critter_instance(&io, &s->instances[i]);
+			}
+		}
+	} else {
+		u32 count = 0;
+		u32 next_uid = 0;
+		gild_io_u32(&io, &count);
+		gild_io_u32(&io, &next_uid);
+
+		if (io.ok && count > SAVE_MAX_INST) {
+			GILD_LOG(GILD_CORRUPT, "%s has %u instances, limit is %u", path, count, (u32)SAVE_MAX_INST);
+			io.ok = false;
+		}
+
+		struct CritterInstanceStore *loaded = NULL;
+		if (io.ok) {
+			loaded = GILD_XCALLOC(1, sizeof(*loaded));
+			loaded->next_uid = next_uid;
+			loaded->instance_count = count;
+			loaded->allocated = count;
+			if (count > 0) {
+				loaded->instances = GILD_XCALLOC(count, sizeof(*loaded->instances));
+				for (u32 i = 0; i < count && io.ok; i++) {
+					io_critter_instance(&io, &loaded->instances[i]);
+				}
+			}
+		}
+
+		if (io.ok && store_ptr) {
+			if (*store_ptr) {
+				free_store(*store_ptr);
+			}
+			*store_ptr = loaded;
+		} else {
+			free_store(loaded);
+		}
+	}
+
+	bool ok = gild_io_end(&io);
+	if (fclose(f) != 0) { ok = false; }
+	if (!ok) {
+		GILD_LOG(write ? GILD_WRITE : GILD_READ, "Failed on %s", path);
+	}
+	return ok;
 }

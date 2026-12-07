@@ -118,8 +118,8 @@ static bool io_dialogue_modify(struct Gild_IO *io, struct DialogueModify *m){
 	if(!io->writing){
 		m->name[VARIABLE_NAME_LENGTH - 1] = '\0';
 	}
-	gild_io_u8(io, &m->mod_type);
-	gild_io_u8(io, &m->arg_value);
+	gild_io_u32(io, &m->mod_type);
+	gild_io_u32(io, &m->arg_value);
 	return io->ok;
 }
 
@@ -131,8 +131,8 @@ static bool io_dialogue_condition(struct Gild_IO *io, struct DialogueCondition *
 	if(!io->writing){
 		c->name[VARIABLE_NAME_LENGTH - 1] = '\0';
 	}
-	gild_io_u8(io, &c->cond_type);
-	gild_io_u8(io, &c->arg_value);
+	gild_io_u32(io, &c->cond_type);
+	gild_io_u32(io, &c->arg_value);
 	return io->ok;
 }
 

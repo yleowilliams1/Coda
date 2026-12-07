@@ -40,7 +40,7 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 	if(m->characters){
 		for(int i = 0 ; i < (int)m->character_count; i++){
 			struct DrawItem *item = &m->draw_items[i];	
-			const struct CritterInstance *instance = &s->inst[m->characters[i].instance];
+			const struct CritterInstance *instance = &s->instances[m->characters[i].instance];
 			const struct CritterPrototype *proto = critter_proto_get(m->characters[i].prototype);
 			const struct CritterAnimation *anim = &proto->anim[CRITTER_ANIM_INDEX(instance->direction, instance->animation)];
 
@@ -170,7 +170,7 @@ bool io_map(struct Gild_IO *io, struct Map *m){
 		gild_io_u32(io, &ch->prototype);
 		gild_io_u32(io, &ch->instance);
 		gild_io_str(io, &ch->dialogue, MAP_MAX_DIALOGUE);
-		if(!io->writing && io->ok && (ch->prototype >= CRITTER_PROTO_COUNT || ch->instance >= CRITTER_INSTANCE_COUNT)){
+		if(!io->writing && io->ok && (ch->prototype >= CRITTER_PROTO_COUNT )){
 			GILD_LOG(GILD_CORRUPT, "Map character %u has prototype %u / instance %u, out of range", i, ch->prototype, ch->instance);
 			io->ok = false;
 		}

@@ -61,6 +61,7 @@ struct CritterPrototype{
 
 	u32 xp_to_give;
 	u32 start_level;
+	u32 flag;
 
 	gild_rec_s16 collision;
 	u8 starting_direction;
@@ -75,3 +76,4 @@ const struct CritterPrototype *critter_proto_get(u32 index);
 
 void load_protos(void);
 void free_protos(void);
+bool valid_critter_proto(u32 idx);

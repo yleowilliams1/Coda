@@ -35,13 +35,13 @@ struct DialogueString{
 };
 struct DialogueModify{
 	char name[VARIABLE_NAME_LENGTH];
-	u8 mod_type;
-	u8 arg_value;
+	u32 mod_type;
+	u32 arg_value;
 };
 struct DialogueCondition{
 	char name[VARIABLE_NAME_LENGTH];
-	u8 cond_type;
-	u8 arg_value;
+	u32 cond_type;
+	u32 arg_value;
 };
 struct DialogueOption{
 	u32 string_index;

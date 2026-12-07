@@ -1,19 +1,11 @@
 #pragma once
+#include "map.h"
 #include "critter.h"
+#include "proto.h"
 
-#define CRITTER_INSTANCES\
-	X(Player)\
-	X(Angeline)\
-	X(GangBoss)\
-	X(StoreOwner)\
-	X(Dominic)\
-	X(Jefferson)\
-	X(VisitingLenorel)
-enum CritterInstanceType{
-	#define X(name) INSTANCE_##name,
-	CRITTER_INSTANCES
-	#undef X
-	CRITTER_INSTANCE_COUNT
+struct CritterInstanceRegister{
+	u32 *prototypes;
+	u32 instance_count;
 };
 struct CritterInstance{
 	struct Inventory active_inventory;
@@ -23,22 +15,28 @@ struct CritterInstance{
 	gild_v2_u32 tile;
 
 	u32 prototype_index;
-	u32 instance_index;
-
-	struct Gild_AstarPath path;
-	u32 path_cursor;
+	u32 uid;
 
 	s32 current_hp;
 	s32 current_ap;
 	s32 current_xp;
 	u32 start_level;
 
-	enum CritterAnimationType animation;
+	struct Gild_AstarPath path;
+	u32 path_cursor;
+
+
+	u16 animation;
 	u16 frame_cursor;
 	u8 direction;
-
 };
 struct CritterInstanceStore{
-	struct CritterInstance inst[CRITTER_INSTANCE_COUNT];
+	u32 allocated;
+	u32 instance_count;
+	u32 next_uid;
+
+	struct CritterInstance *instances;
 };
-void free_critter_instance_store(struct CritterInstanceStore *s);
+
+struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file);
+void free_store(struct CritterInstanceStore *s);

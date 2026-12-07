@@ -44,6 +44,7 @@ static bool item_load(struct ItemPrototype *item, const char *path);
 
 struct CritterPrototype *cprotos = NULL;
 struct ItemPrototype *iprotos = NULL;
+bool valid_critter_proto(u32 idx){return (idx < CRITTER_PROTO_COUNT);}
 void load_protos(void){
 	static const char *const item_paths[] = {
 		#define X(name, path) path,
@@ -165,6 +166,7 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
 		if(!strcmp(k, "xp_to_give"))  {c->xp_to_give         = gild_safe_cast(u32, to_int(pack));}
 		else if(!strcmp(k, "start_level")) {c->start_level        = gild_safe_cast(u32, to_int(pack));}
 		else if(!strcmp(k, "direction"))   {c->starting_direction = gild_safe_cast(u8,  to_int(pack)) % DirCount;}
+		else if(!strcmp(k, "flag_num")){c->flag = gild_safe_cast(u32, to_int(pack));}
 		else {GILD_LOG(GILD_IGNORED, "Unknown critter key \"%s\"", k);}
 	}
 	else if(!strcmp(sec, "stats")){
