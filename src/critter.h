@@ -31,3 +31,12 @@ enum CritterAnimationType{
 	#undef X
 	CritterAnimCount,
 };
+struct AttackPacket{
+	s32 damage;
+	bool succeded;
+	bool critical;
+	u32 raw_roll;
+	s32 modifier;
+};
+struct CritterInstance;
+struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus);

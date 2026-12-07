@@ -51,6 +51,6 @@ struct Stats{
 	s32 derived[DT_DERIVED_COUNT];
 };
 
-
+struct Stats combine_stats(struct Stats a, struct Stats b);
 s32 GetBaseStat(const struct Stats* s, enum StatType type);
 s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type);

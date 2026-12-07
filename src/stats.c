@@ -1,6 +1,16 @@
 #include "stats.h"
 #include "util/gild_basic.h"
 
+struct Stats combine_stats(struct Stats a, struct Stats b){
+	struct Stats s = {0};
+	for(int i = 0; i < ST_STAT_COUNT; i++){
+		s.base[i] = a.base[i] + b.base[i];
+	}
+	for(int i = 0; i < DT_DERIVED_COUNT; i++){
+		s.derived[i] = a.derived[i] + b.derived[i];
+	}	
+}
+
 s32 GetBaseStat(const struct Stats* s, enum StatType type) {
 	return s->base[type];
 }

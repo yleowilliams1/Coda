@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Areas/Hermits Layer.md",
+                "file": "System.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Hermits Layer"
+              "title": "System"
             }
           }
         ]
@@ -190,6 +190,7 @@
   },
   "active": "700655540271d458",
   "lastOpenFiles": [
+    "Areas/Hermits Layer.md",
     "Eco Systems.md",
     "System.md",
     "Quests/Gang Messenger.md",
@@ -208,7 +209,6 @@
     "Characters/Colonial Pilnoral.md",
     "Characters/Angeline Ulando.md",
     "Vision Statement.md",
-    "Areas/Hermits Layer.md",
     "Core Story.md",
     "The Travellers.md",
     "World",
