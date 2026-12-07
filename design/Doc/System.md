@@ -46,6 +46,7 @@ A 3 - 4 is always a critical
 5 is critical if the effective value is 15+
 6 is critical if the effective value is 16+
 
+
 Critical hit always succeds.
 17 - 18 is critical fail
 

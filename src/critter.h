@@ -40,3 +40,4 @@ struct AttackPacket{
 };
 struct CritterInstance;
 struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus);
+void attack_instance(struct CritterInstance *a, struct CritterInstance *b);

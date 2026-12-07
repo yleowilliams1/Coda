@@ -39,5 +39,15 @@ struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus){
 }
 void attack_instance(struct CritterInstance *a, struct CritterInstance *b){
 	if(!a || !b){return;}
-	
+	s32 ac = 0;
+	for(int i = 0; i < HOTBAR_SIZE; i++){
+		const struct ItemPrototype *item = item_proto_get(b->active_inventory.hotbar[i]);
+		if(!item){continue;}
+		ac += item->AC;
+	}
+	struct AttackPacket packet = use_active_weapon(a, ac);
+	if(packet.succeded){
+		if(packet.critical){packet.damage *= 2;}
+		b->current_hp -= packet.damage;
+	}	
 }
