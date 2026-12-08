@@ -12,6 +12,8 @@ struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus){
 	const struct ItemPrototype *weapon = item_proto_get(get_active_weapon(&inst->active_inventory));
 
 	if(!proto || !weapon){return (struct AttackPacket){0};}	
+	
+	inst->current_ap -= weapon->ap_cost;
 
 	u32 roll_a = gild_rng(1, 6);
 	u32 roll_b = gild_rng(1, 6);	

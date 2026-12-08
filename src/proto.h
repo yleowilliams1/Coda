@@ -34,6 +34,7 @@ struct ItemPrototype{
 	s16 use_health_mod_min;
 	s16 use_health_mod_max;
 	u16 value;
+	u32 ap_cost;
 	u8 effective_skill;
 	s8 AC;
 	s32 max_stack;

@@ -122,13 +122,14 @@ static void item_parser(const struct Gild_ConfigPack *pack, void *ptr){
 	else if(!strcmp(k, "bonus"))      {item->bonus              = gild_safe_cast(s8,  to_int(pack));}
 	else if(!strcmp(k, "heal_min"))   {item->use_health_mod_min = gild_safe_cast(s16, to_int(pack));}
 	else if(!strcmp(k, "heal_max"))   {item->use_health_mod_max = gild_safe_cast(s16, to_int(pack));}
+	else if(!strcmp(k, "ap_cost")) {item->ap_cost = gild_safe_cast(u32, to_int(pack));}
 	else if(!strcmp(k, "skill")){
 		static const char *const names[] = {
 			#define X(name) #name,
 			DERIVED_LIST
 			#undef X
 		};
-		for(u32 i = 0; i < ST_DERIVED_COUNT; i++){
+		for(u32 i = 0; i < DT_DERIVED_COUNT; i++){
 			if(!strcmp(names[i], pack->value)){item->effective_skill = (u8)i; return;}
 		}
 		GILD_LOG(GILD_PARSE, "Unknown skill \"%s\"", pack->value);

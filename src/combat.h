@@ -2,6 +2,10 @@
 #include "instance.h"
 
 struct TurnQueue{
-	enum CritterInstanceType *instances;
+	u32 *instances;
 	u32 combatant_count;
+
+	u32 instance_cursor;
 };
+
+

@@ -1,0 +1,751 @@
+From e9e58eb770ff49b15b71500c4eaa57aba88297b9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 13:16:13 +0900
+Subject: [PATCH 1/2] Fix build errors, memory bugs, combat math and map
+ rendering
+
+Build:
+- camera.h redefined raylib's Camera2D as an empty struct; include raylib.h instead
+- proto.c used ST_DERIVED_COUNT after the enum was renamed to DT_DERIVED_COUNT
+- combine_stats() never returned its result (UB; attacks used garbage stats)
+- link libm on Linux (floorf/sqrtf/isinf)
+- runtime output dir is now the source dir, not "../" relative to the build dir
+- combat.h pointed at a nonexistent enum CritterInstanceType
+
+Memory:
+- spawned instances shallow-copied the prototype's inventory pointer, so
+  free_store()/free_protos() double-freed it and add_item() realloc'd the
+  prototype's buffer out from under it; now deep-copied
+- free_store(NULL) crashed; hit whenever a save slot failed to load
+- load_critter_instance leaked the store when the register was empty
+- get_active_weapon dereferenced NULL for an out-of-range hotbar index
+- save loading now rejects out-of-range prototype/direction/animation
+  (used as array indices) and resets path_cursor (path isn't saved)
+
+Gameplay:
+- attack modifier had its sign flipped (higher skill = harder to hit,
+  more armour = easier to be hit); 5/6 crits now need skill >= 15/16
+- move_from_hotbar destroyed whatever item was already in the slot
+- item max_stack was parsed as s8 (Bushel's 10000 became 16)
+- inventory/hotbar indices in critter files are now range-checked
+- spawned instances now take the prototype's starting direction
+
+Rendering:
+- draw_tile used one "width" for both cell dimensions, and callers passed
+  1 or the frame count; sprite cells are TILE_W x TILE_H
+- draw_floor used float division for the row, so tiles landed on
+  fractional rows, and stopped at the first empty (MAP_TILE_NONE) tile
+- draw_ceiling used the sprite index as the texture id; sprite_sheet is
+  now the texture and sprite the cell
+- draw_ysorted bounds-checks the instance index, skips n == 0, and
+  tie-breaks the sort on x to stop flicker
+- removed duplicate MAP_FILE_VERSION define
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UwgT3qADWmVmswi9kaxaHT
+---
+ CMakeLists.txt  |  6 +++++-
+ src/camera.h    |  3 ++-
+ src/combat.h    |  2 +-
+ src/critter.c   |  5 +++--
+ src/instance.c  | 27 +++++++++++++++++++++++++--
+ src/inventory.c | 19 +++++++++++++------
+ src/map.c       | 46 +++++++++++++++++++++++++++++-----------------
+ src/map.h       |  4 ++--
+ src/proto.c     | 17 +++++++++++++----
+ src/stats.c     |  3 ++-
+ 10 files changed, 95 insertions(+), 37 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b6b44bb..eb70bbf 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ cmake_minimum_required(VERSION 3.21)
+ project(coda VERSION 0.1.0 LANGUAGES C)
+-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "../")
++set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}")
+ # Options
+ option(FETCH_RAYLIB "Download and build raylib if not installed" OFF)
+ set(RAYLIB_DIR "" CACHE PATH "Path to local raylib install (containing lib/cmake/raylib)")
+@@ -67,6 +67,10 @@ target_include_directories(app PRIVATE
+ # Target C11 for _Generic
+ target_compile_features(app PRIVATE c_std_11)
+ target_link_libraries(app PRIVATE raylib)
++# floorf/sqrtf/isinf live in libm on Linux and the BSDs (macOS and Windows pull it in automatically)
++if(UNIX AND NOT APPLE)
++	target_link_libraries(app PRIVATE m)
++endif()
+ 
+ if(MSVC)
+ 	target_compile_options(app PRIVATE /W3 /Zc:preprocessor /utf-8)
+diff --git a/src/camera.h b/src/camera.h
+index a6a6c8d..c86c66e 100644
+--- a/src/camera.h
++++ b/src/camera.h
+@@ -1,3 +1,4 @@
+ #pragma once
+-typedef struct {}Camera2D;
++#include <raylib.h>
++
+ void update_cam(Camera2D *cam);
+diff --git a/src/combat.h b/src/combat.h
+index 6400817..567eb86 100644
+--- a/src/combat.h
++++ b/src/combat.h
+@@ -2,6 +2,6 @@
+ #include "instance.h"
+ 
+ struct TurnQueue{
+-	enum CritterInstanceType *instances;
++	u32 *instance_uids;
+ 	u32 combatant_count;
+ };
+diff --git a/src/critter.c b/src/critter.c
+index 6de4c11..9eb4ba9 100644
+--- a/src/critter.c
++++ b/src/critter.c
+@@ -22,10 +22,11 @@ struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus){
+ 	
+ 	pack.modifier = get_skill_mod(&inst->active_inventory, weapon->effective_skill);
+ 	const struct Stats combined_stats = combine_stats(proto->stats, inst->permanent_stat_mod);
+-	pack.modifier -= GetDerivedStatLive(&combined_stats, weapon->effective_skill) - bonus;
++	// Effective skill = weapon bonus + skill - target's armour. Roll 3d6 under it.
++	pack.modifier += GetDerivedStatLive(&combined_stats, weapon->effective_skill) - bonus;
+ 	pack.damage = gild_rng(weapon->use_health_mod_min, weapon->use_health_mod_max);
+ 
+-	if((pack.raw_roll == 3) || (pack.raw_roll == 4) || (pack.raw_roll == 5 && pack.modifier == 15) || (pack.raw_roll == 6 && pack.modifier == 16)){pack.critical = true; pack.succeded = true; return pack;}
++	if((pack.raw_roll == 3) || (pack.raw_roll == 4) || (pack.raw_roll == 5 && pack.modifier >= 15) || (pack.raw_roll == 6 && pack.modifier >= 16)){pack.critical = true; pack.succeded = true; return pack;}
+ 
+ 	if(pack.raw_roll == 17 || pack.raw_roll == 18){
+ 		pack.succeded = false;
+diff --git a/src/instance.c b/src/instance.c
+index 378d109..4d57f22 100644
+--- a/src/instance.c
++++ b/src/instance.c
+@@ -22,6 +22,7 @@ void free_instance(struct CritterInstance *i){
+ 	*i = (struct CritterInstance){0};
+ }
+ void free_store(struct CritterInstanceStore *s){
++	if(!s){return;}
+ 	for(u32 i = 0; i < s->instance_count; i++){
+ 		free_instance(&s->instances[i]);
+ 	}
+@@ -36,8 +37,8 @@ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegiste
+ 		if(!serialize_store(&store, false, *save_file)){free_store(store); return NULL;}
+ 		else {return store;}
+ 	} else if(reg){
+-		struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
+ 		if(!reg->prototypes || reg->instance_count == 0){return NULL;}
++		struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
+ 		store->instances = GILD_XCALLOC(reg->instance_count, sizeof(struct CritterInstance));
+ 		store->allocated = reg->instance_count;
+ 		store->instance_count = reg->instance_count;
+@@ -55,13 +56,23 @@ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegiste
+ 				continue;
+ 			}	
+ 			
+-			memcpy(&store->instances[i].active_inventory, &proto->inv, sizeof(struct Inventory));
++			// Deep copy: the instance owns its inventory array and frees/reallocs it,
++			// so it must not share the prototype's buffer.
++			struct Inventory *inv = &store->instances[i].active_inventory;
++			memcpy(inv->hotbar, proto->inv.hotbar, sizeof(inv->hotbar));
++			inv->inv_count = proto->inv.inv_count;
++			inv->inv = NULL;
++			if(proto->inv.inv_count > 0){
++				inv->inv = GILD_XCALLOC(proto->inv.inv_count, sizeof(struct ItemStack));
++				memcpy(inv->inv, proto->inv.inv, gild_safe_mult((size_t)proto->inv.inv_count, sizeof(struct ItemStack)));
++			}
+ 			store->instances[i].prototype_index = reg->prototypes[i];
+ 			store->instances[i].uid = store->next_uid;
+ 			store->next_uid++;
+ 			
+ 			store->instances[i].current_hp = GetDerivedStatLive(&proto->stats, DT_MaxHealth);
+ 			store->instances[i].start_level = proto->start_level;
++			store->instances[i].direction = proto->starting_direction;
+ 		}	
+ 		if(reg->prototypes){free(reg->prototypes); reg->prototypes = NULL;}	
+ 		return store;
+@@ -137,6 +148,18 @@ static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst
+ 	gild_io_u16(io, &inst->animation);
+ 	gild_io_u16(io, &inst->frame_cursor);
+ 	gild_io_u8(io, &inst->direction);
++
++	if(!io->writing && io->ok){
++		// The path itself isn't saved, so a cursor into it is meaningless after a load.
++		inst->path_cursor = 0;
++		// These are used as array indices (prototype table, anim table), so a corrupt
++		// save must not get through.
++		if(!valid_critter_proto(inst->prototype_index) || inst->direction >= DirCount || inst->animation >= CritterAnimCount){
++			GILD_LOG(GILD_CORRUPT, "Instance uid %u has prototype %u / direction %u / animation %u, out of range",
++				inst->uid, inst->prototype_index, (u32)inst->direction, (u32)inst->animation);
++			io->ok = false;
++		}
++	}
+ }
+ 
+ static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file) {
+diff --git a/src/inventory.c b/src/inventory.c
+index e8546b1..4af7719 100644
+--- a/src/inventory.c
++++ b/src/inventory.c
+@@ -18,13 +18,14 @@ s32 get_skill_mod(struct Inventory *inv, enum DerivedType type){
+ }
+ void add_item(struct Inventory *inv, u32 idx, u32 count){
+ 	if(!inv){return;}
++	if(idx == ITEM_NoItem || count == 0){return;}
+ 	for(u32 i = 0; i < inv->inv_count; i++){
+ 		if(inv->inv[i].idx == idx){
+-			inv->inv[i].count += count;
++			inv->inv[i].count = gild_safe_add(inv->inv[i].count, count);
+ 			return;
+ 		}
+ 	}	
+-	inv->inv = GILD_XREALLOC(inv->inv, (inv->inv_count + 1) * sizeof(struct ItemStack));
++	inv->inv = GILD_XREALLOC(inv->inv, gild_safe_mult(gild_safe_add((size_t)inv->inv_count, (size_t)1), sizeof(struct ItemStack)));
+ 	inv->inv[inv->inv_count].idx = idx;
+ 	inv->inv[inv->inv_count].count = count;
+ 	inv->inv_count++;
+@@ -34,10 +35,15 @@ void move_from_hotbar(struct Inventory *inv, u8 hotbar_item, u32 destination){
+ 	if(!inv){return;}
+ 	if(destination >= inv->inv_count){return;}	
+ 	
+-	if(inv->inv[destination].count != 0){
+-		inv->inv[destination].count -= 1;
+-		inv->hotbar[hotbar_item] = inv->inv[destination].idx;
+-	} else {return;}	
++	if(inv->inv[destination].count == 0){return;}
++
++	u32 incoming = inv->inv[destination].idx;
++	u32 previous = inv->hotbar[hotbar_item];
++	inv->inv[destination].count -= 1;
++	inv->hotbar[hotbar_item] = incoming;
++	// Whatever was in the slot goes back into the inventory instead of vanishing.
++	// (add_item may realloc inv->inv, so it runs last.)
++	add_item(inv, previous, 1);
+ }
+ u32 get_active_weapon(struct Inventory *inv){
+ 	if(!inv){return 0;}
+@@ -45,6 +51,7 @@ u32 get_active_weapon(struct Inventory *inv){
+ 	s16 hmod = 0;
+ 	for(int i = 0; i < HOTBAR_SIZE; i++){
+ 		const struct ItemPrototype *item = item_proto_get(inv->hotbar[i]);
++		if(!item){continue;}
+ 		if(item->use_health_mod_max >= (s16)hmod){
+ 			active_item = inv->hotbar[i];
+ 			hmod = item->use_health_mod_max;
+diff --git a/src/map.c b/src/map.c
+index 169ae65..54a3408 100644
+--- a/src/map.c
++++ b/src/map.c
+@@ -23,7 +23,6 @@
+ #define MAP_MAX_SIDE 2048 
+ #define MAP_MAX_OBJECTS 65536
+ #define MAP_MAX_DIALOGUE 1024
+-#define MAP_FILE_VERSION 1
+ 
+ static size_t tile_count(u32 w, u32 h);
+ static bool map_alloc(struct Map *m, u32 w, u32 h);
+@@ -33,15 +32,23 @@ static int compare_draw(const void *a, const void *b);
+ 
+ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
+ 	if(!m || !s){return false;}
+-	int n = m->prop_count + m->character_count;
++	int n = (int)(m->prop_count + m->character_count);
++	if(n == 0){return true;}
+ 	if(!m->draw_items){
+ 		m->draw_items = GILD_XCALLOC(n, sizeof(struct DrawItem));
+ 	}
+ 	if(m->characters){
+ 		for(int i = 0 ; i < (int)m->character_count; i++){
+ 			struct DrawItem *item = &m->draw_items[i];	
++			*item = (struct DrawItem){0};
++			// The map file can name any instance index; the store may be smaller.
++			if(m->characters[i].instance >= s->instance_count){
++				GILD_LOG(GILD_OUT_OF_BOUNDS, "Map character %d refers to instance %u, store has %u", i, m->characters[i].instance, s->instance_count);
++				continue;
++			}
+ 			const struct CritterInstance *instance = &s->instances[m->characters[i].instance];
+ 			const struct CritterPrototype *proto = critter_proto_get(m->characters[i].prototype);
++			if(!proto || instance->direction >= DirCount || instance->animation >= CritterAnimCount){continue;}
+ 			const struct CritterAnimation *anim = &proto->anim[CRITTER_ANIM_INDEX(instance->direction, instance->animation)];
+ 
+ 			item->t = character_texture_get(anim->sprite_sheet_index);
+@@ -50,7 +57,6 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
+ 				.x = world.x + instance->offset_from_tile.x,
+ 				.y = world.y + instance->offset_from_tile.y,
+ 			};
+-			item->width = anim->frame_count;
+ 			item->index = (instance->frame_cursor < anim->frame_count) ? anim->frames[instance->frame_cursor] : 0;
+ 		}
+ 	}
+@@ -59,7 +65,6 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
+ 			struct DrawItem *item = &m->draw_items[i + m->character_count];	
+ 			item->t = map_texture_get(m->props[i].sprite);
+ 			item->top_left_position = map_tile_to_world(m->props[i].x, m->props[i].y, TILE_W, TILE_H);
+-			item->width = 1; 
+ 			item->index = 0; 
+ 		}	
+ 	}
+@@ -67,14 +72,17 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
+ 	qsort(m->draw_items, n, sizeof(struct DrawItem), compare_draw);
+ 	for(int i =0 ; i < n; i++){
+ 		struct DrawItem *item = &m->draw_items[i];
+-		if(!draw_tile(item->t, item->width, item->index, item->top_left_position)){return false;}
++		if(!item->t){continue;} // skipped above
++		if(!draw_tile(item->t, TILE_W, TILE_H, item->index, item->top_left_position)){return false;}
+ 	}	
+ 	return true;
+ }
+ bool draw_floor(struct Map *m){
+ 	if(!m){return false;}
+-	for(int i = 0; i < (int)(m->w * m->h); i++){
+-		bool succeed = draw_tile( map_texture_get(m->floors[i]), 1, 0, map_tile_to_world(i % m->w, (float)i / m->w, TILE_W, TILE_H));
++	for(u32 i = 0; i < m->w * m->h; i++){
++		if(m->floors[i] == MAP_TILE_NONE){continue;} // empty tile, nothing to draw
++		// Integer division for the row: (float)i / w gave fractional rows.
++		bool succeed = draw_tile(map_texture_get(m->floors[i]), TILE_W, TILE_H, 0, map_tile_to_world((float)(i % m->w), (float)(i / m->w), TILE_W, TILE_H));
+ 		if(!succeed){return false;}
+ 	}	
+ 	return true;
+@@ -85,11 +93,12 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile){
+ 	for(int i = 0; i < (int)m->ceiling_count; i++){
+ 		const struct MapCeiling *c = &m->ceilings[i];
+ 		if(point_in_ceiling(player_tile, c)){continue;}	
+-		const Texture2D *tex = map_texture_get(c->sprite);
++		// sprite_sheet picks the texture, sprite picks the cell within it.
++		const Texture2D *tex = map_texture_get(c->sprite_sheet);
+ 		for(u32 ty = c->y; ty < c->y + c->h; ty++){
+ 			for(u32 tx = c->x; tx < c->x + c->w; tx++){
+ 				Vector2 world_pos = map_tile_to_world((float)tx, (float)ty, TILE_W, TILE_H);
+-				if (!draw_tile(tex, TILE_W, c->sprite, world_pos)) {
++				if (!draw_tile(tex, TILE_W, TILE_H, c->sprite, world_pos)) {
+ 					return false;
+ 				}
+ 			}
+@@ -98,13 +107,13 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile){
+ 	
+ 	return true;
+ }
+-bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_position) {
+-	if(!t || t->id == 0 || width == 0){
++bool draw_tile(const Texture2D *t, u32 cell_w, u32 cell_h, u32 index, Vector2 top_left_position) {
++	if(!t || t->id == 0 || cell_w == 0 || cell_h == 0){
+ 		return false;
+ 	}
+ 
+-	u32 cols = (u32)t->width / width;
+-	u32 rows = (u32)t->height / width;
++	u32 cols = (u32)t->width / cell_w;
++	u32 rows = (u32)t->height / cell_h;
+ 	if(cols == 0 || rows == 0){
+ 		return false;
+ 	}
+@@ -117,10 +126,10 @@ bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_positi
+ 	}
+ 
+ 	Rectangle source = {
+-		.x = (float)(col * width),
+-		.y = (float)(row * width),
+-		.width = (float)width,
+-		.height = (float)width
++		.x = (float)(col * cell_w),
++		.y = (float)(row * cell_h),
++		.width = (float)cell_w,
++		.height = (float)cell_h
+ 	};
+ 	
+ 	Vector2 final_pos = {top_left_position.x - TILE_OFFSET_W, top_left_position.y - TILE_OFFSET_H};
+@@ -247,5 +256,8 @@ static int compare_draw(const void *a, const void *b){
+ 
+ 	if(final_y_a < final_y_b){return -1;}
+ 	if(final_y_a > final_y_b){return 1;}
++	// qsort isn't stable: break ties on x so equal-depth sprites don't flicker frame to frame.
++	if(x->top_left_position.x < y->top_left_position.x){return -1;}
++	if(x->top_left_position.x > y->top_left_position.x){return 1;}
+ 	return 0;
+ }
+diff --git a/src/map.h b/src/map.h
+index 1f30b69..edabd09 100644
+--- a/src/map.h
++++ b/src/map.h
+@@ -38,7 +38,6 @@ struct MapProp{
+ struct DrawItem{
+ 	const Texture2D *t;
+ 	Vector2 top_left_position;
+-	int width;
+ 	int index;
+ };
+ 
+@@ -76,4 +75,5 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile);
+ bool draw_floor(struct Map *m);
+ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s);
+ 
+-bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_position);
++// Draws cell `index` of a sprite sheet made of cell_w x cell_h cells.
++bool draw_tile(const Texture2D *t, u32 cell_w, u32 cell_h, u32 index, Vector2 top_left_position);
+diff --git a/src/proto.c b/src/proto.c
+index 923419d..20e5e53 100644
+--- a/src/proto.c
++++ b/src/proto.c
+@@ -118,7 +118,7 @@ static void item_parser(const struct Gild_ConfigPack *pack, void *ptr){
+ 	else if(!strcmp(k, "description")){free(item->description); item->description = gild_copy_alloc_str(pack->value, strlen(pack->value));}
+ 	else if(!strcmp(k, "value"))      {item->value              = gild_safe_cast(u16, to_int(pack));}
+ 	else if(!strcmp(k, "ac"))         {item->AC                 = gild_safe_cast(s8,  to_int(pack));}
+-	else if(!strcmp(k, "max_stack"))  {item->max_stack          = gild_safe_cast(s8,  to_int(pack));}
++	else if(!strcmp(k, "max_stack"))  {item->max_stack          = gild_safe_cast(s32, to_int(pack));}
+ 	else if(!strcmp(k, "bonus"))      {item->bonus              = gild_safe_cast(s8,  to_int(pack));}
+ 	else if(!strcmp(k, "heal_min"))   {item->use_health_mod_min = gild_safe_cast(s16, to_int(pack));}
+ 	else if(!strcmp(k, "heal_max"))   {item->use_health_mod_max = gild_safe_cast(s16, to_int(pack));}
+@@ -128,7 +128,7 @@ static void item_parser(const struct Gild_ConfigPack *pack, void *ptr){
+ 			DERIVED_LIST
+ 			#undef X
+ 		};
+-		for(u32 i = 0; i < ST_DERIVED_COUNT; i++){
++		for(u32 i = 0; i < DT_DERIVED_COUNT; i++){
+ 			if(!strcmp(names[i], pack->value)){item->effective_skill = (u8)i; return;}
+ 		}
+ 		GILD_LOG(GILD_PARSE, "Unknown skill \"%s\"", pack->value);
+@@ -183,7 +183,7 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
+ 		for(u32 i = 0; i < ST_STAT_COUNT; i++){
+ 			if(!strcmp(base[i], k)){c->stats.base[i] = gild_safe_cast(s32, to_int(pack)); return;}
+ 		}
+-		for(u32 i = 0; i < ST_DERIVED_COUNT; i++){
++		for(u32 i = 0; i < DT_DERIVED_COUNT; i++){
+ 			if(!strcmp(derived[i], k)){c->stats.derived[i] = gild_safe_cast(s32, to_int(pack)); return;}
+ 		}
+ 		GILD_LOG(GILD_IGNORED, "Unknown stat \"%s\"", k);
+@@ -195,6 +195,10 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
+ 			stack.idx   = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+ 			stack.count = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+ 			if(stack.count == 0){stack.count = 1;}
++			if(stack.idx == ITEM_NoItem || stack.idx >= ITEM_PROTO_COUNT){
++				GILD_LOG(GILD_PARSE, "Inventory item index %u is out of range (1..%u)", stack.idx, (u32)ITEM_PROTO_COUNT - 1);
++				return;
++			}
+ 			u32 n = gild_safe_add(c->inv.inv_count, (u32)1);
+ 			c->inv.inv = GILD_XREALLOC(c->inv.inv, gild_safe_mult((size_t)n, sizeof(struct ItemStack)));
+ 			c->inv.inv[c->inv.inv_count] = stack;
+@@ -202,7 +206,12 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
+ 		}
+ 		else if(!strcmp(k, "hotbar")){
+ 			for(u32 i = 0; i < HOTBAR_SIZE && *p; i++){
+-				c->inv.hotbar[i] = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
++				u32 idx = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
++				if(idx >= ITEM_PROTO_COUNT){
++					GILD_LOG(GILD_PARSE, "Hotbar item index %u is out of range (0..%u)", idx, (u32)ITEM_PROTO_COUNT - 1);
++					idx = ITEM_NoItem;
++				}
++				c->inv.hotbar[i] = idx;
+ 			}
+ 		}
+ 		else {GILD_LOG(GILD_IGNORED, "Unknown inventory key \"%s\"", k);}
+diff --git a/src/stats.c b/src/stats.c
+index 8d020cc..69e2ca4 100644
+--- a/src/stats.c
++++ b/src/stats.c
+@@ -8,7 +8,8 @@ struct Stats combine_stats(struct Stats a, struct Stats b){
+ 	}
+ 	for(int i = 0; i < DT_DERIVED_COUNT; i++){
+ 		s.derived[i] = a.derived[i] + b.derived[i];
+-	}	
++	}
++	return s;
+ }
+ 
+ s32 GetBaseStat(const struct Stats* s, enum StatType type) {
+-- 
+2.43.0
+
+
+From 2d82aa9d153615a570daf0bb9e1d5091ad99b0f4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 13:37:51 +0900
+Subject: [PATCH 2/2] Public saving, derived stat bonuses, death flag, portable
+ float saves
+
+- save_critter_instance(store, slot) is now public. It writes to
+  <slot>.istore.tmp and renames over the real file only once the write
+  succeeded, so a crash mid-save can't corrupt the previous save. Fails
+  with a clear log if data/save/ is missing; the folder is now in the repo
+  (.gitkeep) and save files are git-ignored.
+- GetDerivedStatLive now adds Stats.derived[type] on top of the value
+  computed from base stats, so derived values in critter files and in
+  permanent_stat_mod take effect. Also bounds-checks the type.
+- Added enum CritterFlag (CFLAG_Dead/Hostile/Lootable bit numbers) and a
+  flags field on CritterInstance, seeded from the prototype's flag_num.
+  attack_instance sets CFLAG_Dead when hp drops below 0, and does nothing
+  if either side is already dead. Added critter_is_dead().
+- New gild_io_f32 stores floats as little-endian IEEE-754 bits;
+  offset_from_tile uses it instead of raw native bytes.
+- SAVE_VERSION bumped to 2 (flags field added).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UwgT3qADWmVmswi9kaxaHT
+---
+ .gitignore         |  2 ++
+ data/save/.gitkeep |  0
+ src/critter.c      |  7 ++++++-
+ src/critter.h      | 10 ++++++++++
+ src/instance.c     | 36 ++++++++++++++++++++++++++++++++----
+ src/instance.h     |  6 ++++++
+ src/stats.c        |  7 ++++++-
+ src/stats.h        |  2 ++
+ src/util/gild_io.c | 17 +++++++++++++++++
+ src/util/gild_io.h |  4 ++++
+ 10 files changed, 85 insertions(+), 6 deletions(-)
+ create mode 100644 data/save/.gitkeep
+
+diff --git a/.gitignore b/.gitignore
+index 61b7464..9c3043f 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,2 +1,4 @@
+ /build/
+ /app
++/data/save/*
++!/data/save/.gitkeep
+diff --git a/data/save/.gitkeep b/data/save/.gitkeep
+new file mode 100644
+index 0000000..e69de29
+diff --git a/src/critter.c b/src/critter.c
+index 9eb4ba9..4dc4dba 100644
+--- a/src/critter.c
++++ b/src/critter.c
+@@ -38,8 +38,12 @@ struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus){
+ 	}
+ 	return pack;
+ }
++bool critter_is_dead(const struct CritterInstance *inst){
++	return inst && gild_bit_check(inst->flags, CFLAG_Dead);
++}
+ void attack_instance(struct CritterInstance *a, struct CritterInstance *b){
+ 	if(!a || !b){return;}
++	if(critter_is_dead(a) || critter_is_dead(b)){return;}
+ 	s32 ac = 0;
+ 	for(int i = 0; i < HOTBAR_SIZE; i++){
+ 		const struct ItemPrototype *item = item_proto_get(b->active_inventory.hotbar[i]);
+@@ -49,6 +53,7 @@ void attack_instance(struct CritterInstance *a, struct CritterInstance *b){
+ 	struct AttackPacket packet = use_active_weapon(a, ac);
+ 	if(packet.succeded){
+ 		if(packet.critical){packet.damage *= 2;}
+-		b->current_hp -= packet.damage;
++		b->current_hp = gild_safe_sub(b->current_hp, packet.damage);
++		if(b->current_hp < 0){gild_bit_set(b->flags, CFLAG_Dead);}
+ 	}	
+ }
+diff --git a/src/critter.h b/src/critter.h
+index 29270f5..b2d7640 100644
+--- a/src/critter.h
++++ b/src/critter.h
+@@ -19,6 +19,14 @@
+ 	X(Dead)\
+ 	X(Hostile)\
+ 	X(Lootable)
++// Bit numbers in CritterInstance.flags / CritterPrototype.flag:
++// use gild_bit_set(inst->flags, CFLAG_Dead), gild_bit_check(...), etc.
++enum CritterFlag{
++	#define X(name) CFLAG_##name,
++	FLAG_LIST
++	#undef X
++	CFLAG_COUNT,
++};
+ enum CritterDirection{
+ 	#define X(name) name,
+ 	DIRECTION_LIST
+@@ -40,4 +48,6 @@ struct AttackPacket{
+ };
+ struct CritterInstance;
+ struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus);
++// Does nothing if either side is already dead. Sets CFLAG_Dead on b if its hp drops below 0.
+ void attack_instance(struct CritterInstance *a, struct CritterInstance *b);
++bool critter_is_dead(const struct CritterInstance *inst);
+diff --git a/src/instance.c b/src/instance.c
+index 4d57f22..2a392fb 100644
+--- a/src/instance.c
++++ b/src/instance.c
+@@ -11,7 +11,8 @@
+ #include "util/gild_mem.h"
+ #define SAVE_MAGIC "SAVEEPIC"
+ #define SAVE_PATH "data/save/"
+-#define SAVE_VERSION 1
++// 2: added flags, offset_from_tile stored as portable little-endian floats
++#define SAVE_VERSION 2
+ #define SAVE_MAX_INST 65536
+ #define SAVE_MAX_INV  4096
+ static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file);
+@@ -29,6 +30,10 @@ void free_store(struct CritterInstanceStore *s){
+ 	free(s->instances);
+ 	free(s);
+ }
++bool save_critter_instance(struct CritterInstanceStore *store, u32 save_file){
++	if(!store){GILD_LOG(GILD_IS_NULL, "Passed NULL store"); return false;}
++	return serialize_store(&store, true, save_file);
++}
+ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file){
+ 	if(!reg && !save_file){return NULL;}
+ 	// Wants to load from disk
+@@ -73,6 +78,7 @@ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegiste
+ 			store->instances[i].current_hp = GetDerivedStatLive(&proto->stats, DT_MaxHealth);
+ 			store->instances[i].start_level = proto->start_level;
+ 			store->instances[i].direction = proto->starting_direction;
++			store->instances[i].flags = proto->flag;
+ 		}	
+ 		if(reg->prototypes){free(reg->prototypes); reg->prototypes = NULL;}	
+ 		return store;
+@@ -130,12 +136,14 @@ static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst
+ 	io_inventory(io, &inst->active_inventory);
+ 	io_stats(io, &inst->permanent_stat_mod);
+ 
+-	gild_io_bytes(io, &inst->offset_from_tile, sizeof(inst->offset_from_tile));
++	gild_io_f32(io, &inst->offset_from_tile.x);
++	gild_io_f32(io, &inst->offset_from_tile.y);
+ 	gild_io_u32(io, &inst->tile.x);
+ 	gild_io_u32(io, &inst->tile.y);
+ 
+ 	gild_io_u32(io, &inst->prototype_index);
+ 	gild_io_u32(io, &inst->uid);
++	gild_io_u32(io, &inst->flags);
+ 
+ 	gild_io_s32(io, &inst->current_hp);
+ 	gild_io_s32(io, &inst->current_ap);
+@@ -163,8 +171,16 @@ static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst
+ }
+ 
+ static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file) {
+-	char path[512];
+-	snprintf(path, sizeof(path), "%s%u%s", SAVE_PATH, save_file, ".istore");
++	char final_path[512];
++	char path[520];
++	snprintf(final_path, sizeof(final_path), "%s%u%s", SAVE_PATH, save_file, ".istore");
++	// Writes go to a temp file that replaces the real one only once complete.
++	snprintf(path, sizeof(path), "%s%s", final_path, write ? ".tmp" : "");
++
++	if (write && !gild_parent_dir_exists(path)) {
++		GILD_LOG(GILD_NO_FILE, "Save folder %s doesn't exist", SAVE_PATH);
++		return false;
++	}
+ 
+ 	FILE *f = gild_fopen(path, write ? "wb" : "rb");
+ 	if (!f) {
+@@ -230,6 +246,18 @@ static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write,
+ 
+ 	bool ok = gild_io_end(&io);
+ 	if (fclose(f) != 0) { ok = false; }
++	if (write) {
++		if (ok) {
++#if defined(_WIN32)
++			remove(final_path); // rename() won't overwrite on Windows
++#endif
++			if (rename(path, final_path) != 0) {
++				GILD_LOG(GILD_WRITE, "Couldn't move %s to %s", path, final_path);
++				ok = false;
++			}
++		}
++		if (!ok) { remove(path); }
++	}
+ 	if (!ok) {
+ 		GILD_LOG(write ? GILD_WRITE : GILD_READ, "Failed on %s", path);
+ 	}
+diff --git a/src/instance.h b/src/instance.h
+index b541808..f84aa69 100644
+--- a/src/instance.h
++++ b/src/instance.h
+@@ -16,6 +16,7 @@ struct CritterInstance{
+ 
+ 	u32 prototype_index;
+ 	u32 uid;
++	u32 flags; // bits from enum CritterFlag
+ 
+ 	s32 current_hp;
+ 	s32 current_ap;
+@@ -38,5 +39,10 @@ struct CritterInstanceStore{
+ 	struct CritterInstance *instances;
+ };
+ 
++// Exactly one source: reg (spawn fresh from prototypes; takes ownership of
++// reg->prototypes) or save_file (load data/save/<save_file>.istore).
+ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file);
++// Writes data/save/<save_file>.istore. The old save is only replaced once the new
++// one has been written completely, so a crash mid-save can't corrupt it.
++bool save_critter_instance(struct CritterInstanceStore *store, u32 save_file);
+ void free_store(struct CritterInstanceStore *s);
+diff --git a/src/stats.c b/src/stats.c
+index 69e2ca4..dc8450c 100644
+--- a/src/stats.c
++++ b/src/stats.c
+@@ -16,7 +16,7 @@ s32 GetBaseStat(const struct Stats* s, enum StatType type) {
+ 	return s->base[type];
+ }
+ 
+-s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type) {
++static s32 derived_from_base(const struct Stats* s, enum DerivedType type) {
+ 	switch(type) {
+ 		// Innate Skills
+ 		case DT_Melee:      return s->base[ST_Power];
+@@ -38,3 +38,8 @@ s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type) {
+ 		default: return 0; // Should not happen if enums match lists
+ 	}
+ }
++
++s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type) {
++	if(!s || (u32)type >= DT_DERIVED_COUNT){return 0;}
++	return gild_safe_add(derived_from_base(s, type), s->derived[type]);
++}
+diff --git a/src/stats.h b/src/stats.h
+index 41aba2b..666e4b6 100644
+--- a/src/stats.h
++++ b/src/stats.h
+@@ -53,4 +53,6 @@ struct Stats{
+ 
+ struct Stats combine_stats(struct Stats a, struct Stats b);
+ s32 GetBaseStat(const struct Stats* s, enum StatType type);
++// The value computed from base stats plus s->derived[type], so derived values set
++// in a critter file (e.g. "Melee = 3") and permanent mods act as bonuses.
+ s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type);
+diff --git a/src/util/gild_io.c b/src/util/gild_io.c
+index 6b88fa1..c5c4f2c 100644
+--- a/src/util/gild_io.c
++++ b/src/util/gild_io.c
+@@ -306,6 +306,23 @@ GILD_IO_INT(s32)
+ GILD_IO_INT(s64)
+ #undef GILD_IO_INT
+ 
++GILD_STATIC_ASSERT(sizeof(float) == sizeof(u32), "gild_io_f32 needs a 32-bit float");
++
++// The bits go through a u32 (memcpy, so no aliasing issues) and pick up the same
++// little-endian byte order as every other integer in the file.
++bool gild_io_f32(struct Gild_IO *io, float *v){
++	if(!io_ready(io, v != NULL)){return false;}
++	u32 bits;
++	if(io->writing){
++		memcpy(&bits, v, sizeof(bits));
++		io->ok = write_u32(io->f, bits);
++	} else {
++		io->ok = read_u32(io->f, &bits);
++		if(io->ok){memcpy(v, &bits, sizeof(bits));}
++	}
++	return io->ok;
++}
++
+ bool gild_io_bytes(struct Gild_IO *io, void *buf, size_t n){
+ 	if(!io_ready(io, buf != NULL || n == 0)){return false;}
+ 	io->ok = io->writing ? write_bytes(io->f, buf, n) : read_bytes(io->f, buf, n);
+diff --git a/src/util/gild_io.h b/src/util/gild_io.h
+index a174541..9eab849 100644
+--- a/src/util/gild_io.h
++++ b/src/util/gild_io.h
+@@ -84,6 +84,10 @@ GILD_API bool gild_io_s16(struct Gild_IO *io, s16 *v);
+ GILD_API bool gild_io_s32(struct Gild_IO *io, s32 *v);
+ GILD_API bool gild_io_s64(struct Gild_IO *io, s64 *v);
+ 
++// 32-bit float, stored as its IEEE-754 bit pattern in little-endian order, so a
++// file written on one machine reads back identically on any other.
++GILD_API bool gild_io_f32(struct Gild_IO *io, float *v);
++
+ GILD_API bool gild_io_bytes(struct Gild_IO *io, void *buf, size_t n);
+ GILD_API bool io_array(struct Gild_IO *io, u32 *count, void **arr, size_t elem, u32 max_items);
+ // Strings: u32 byte length, then the bytes (no terminator).
+-- 
+2.43.0
+
