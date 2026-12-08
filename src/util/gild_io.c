@@ -306,6 +306,23 @@ GILD_IO_INT(s32)
 GILD_IO_INT(s64)
 #undef GILD_IO_INT
 
+GILD_STATIC_ASSERT(sizeof(float) == sizeof(u32), "gild_io_f32 needs a 32-bit float");
+
+// The bits go through a u32 (memcpy, so no aliasing issues) and pick up the same
+// little-endian byte order as every other integer in the file.
+bool gild_io_f32(struct Gild_IO *io, float *v){
+	if(!io_ready(io, v != NULL)){return false;}
+	u32 bits;
+	if(io->writing){
+		memcpy(&bits, v, sizeof(bits));
+		io->ok = write_u32(io->f, bits);
+	} else {
+		io->ok = read_u32(io->f, &bits);
+		if(io->ok){memcpy(v, &bits, sizeof(bits));}
+	}
+	return io->ok;
+}
+
 bool gild_io_bytes(struct Gild_IO *io, void *buf, size_t n){
 	if(!io_ready(io, buf != NULL || n == 0)){return false;}
 	io->ok = io->writing ? write_bytes(io->f, buf, n) : read_bytes(io->f, buf, n);

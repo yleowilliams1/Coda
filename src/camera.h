@@ -1,3 +1,4 @@
 #pragma once
-typedef struct {}Camera2D;
+#include <raylib.h>
+
 void update_cam(Camera2D *cam);

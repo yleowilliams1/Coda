@@ -8,14 +8,15 @@ struct Stats combine_stats(struct Stats a, struct Stats b){
 	}
 	for(int i = 0; i < DT_DERIVED_COUNT; i++){
 		s.derived[i] = a.derived[i] + b.derived[i];
-	}	
+	}
+	return s;
 }
 
 s32 GetBaseStat(const struct Stats* s, enum StatType type) {
 	return s->base[type];
 }
 
-s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type) {
+static s32 derived_from_base(const struct Stats* s, enum DerivedType type) {
 	switch(type) {
 		// Innate Skills
 		case DT_Melee:      return s->base[ST_Power];
@@ -36,4 +37,9 @@ s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type) {
 
 		default: return 0; // Should not happen if enums match lists
 	}
+}
+
+s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type) {
+	if(!s || (u32)type >= DT_DERIVED_COUNT){return 0;}
+	return gild_safe_add(derived_from_base(s, type), s->derived[type]);
 }

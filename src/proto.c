@@ -13,32 +13,59 @@
 static void item_parser(const struct Gild_ConfigPack *pack, void *ptr);
 static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr);
 
-// Item file (one item per file):
+// Item file (one item per file, no sections):
 //   name        = Rusty Sword
 //   description = Better than nothing.
+//   # price
 //   value       = 15
+//   # armour class while on the hotbar; adds to the target number of anyone attacking the holder
 //   ac          = 0
 //   max_stack   = 1
+//   # added to the skill below while the item is on the hotbar
 //   bonus       = 2
+//   # a DERIVED_LIST name (stats.h): Melee Awareness Attraction Luck Science
+//   # Guns Medicine Persuasion MaxHealth CarryWeight APMod
 //   skill       = Melee
+//   # when used as a weapon, damage is a random number in heal_min..heal_max
 //   heal_min    = 0
 //   heal_max    = 0
+//   # AP spent per attack; with less AP than this the attack doesn't happen
+//   ap_cost     = 0
+//
 // Critter file (one critter per file):
 //   [critter]
-//   sprite_sheet = 3
 //   xp_to_give   = 25
 //   start_level  = 1
-//   direction    = 5              ; enum CritterDirection
+//   # enum CritterDirection: 0 Up 1 UpRight 2 Right 3 DownRight
+//   # 4 Down 5 DownLeft 6 Left 7 UpLeft
+//   direction    = 5
+//   # starting flag bits (enum CritterFlag): 1 Dead, 2 Hostile, 4 Lootable; add to combine
+//   flag_num     = 0
+//
 //   [stats]
-//   Power = 6                     ; STAT_LIST names -> stats.base
-//   Melee = 40                    ; DERIVED_LIST names -> stats.derived
+//   # STAT_LIST names set stats.base: Beauty Wisdom Power Fortune Agility
+//   # Education Perception Social
+//   Power = 6
+//   # DERIVED_LIST names set stats.derived, which is a BONUS added on top of the
+//   # value worked out from base stats (Melee = Power + 3 here)
+//   Melee = 3
+//
 //   [inventory]
-//   item   = 1 1                  ; <item index> <count>, repeat for more
-//   hotbar = 1 0 2                ; item indices, up to HOTBAR_SIZE
+//   # <item index> <count>, one line per stack; index 0 and out-of-range indices are skipped
+//   item   = 1 32
+//   item   = 5 1
+//   # item indices for hotbar slots 0.., up to HOTBAR_SIZE (8); 0 means empty
+//   hotbar = 5 4
+//
 //   [anim]
-//   Walk.Up = 8 9 10 11           ; <animation>.<direction> = frames
+//   # <animation>.<direction> = frame indices into that animation's sprite sheet.
+//   # Animations: Idle Run. Directions: as for "direction" above, by name.
+//   Run.Up = 8 9 10 11
+//
 //   [anim_sheet]
-//   Walk.Up = 3                   ; <animation>.<direction> = sprite sheet index
+//   # <animation>.<direction> = character texture (textures.h): 0 idle.png, 1 walk.png
+//   Run.Up = 1
+
 static bool critter_load(struct CritterPrototype *critter, const char *path);
 static bool item_load(struct ItemPrototype *item, const char *path);
 
@@ -118,7 +145,7 @@ static void item_parser(const struct Gild_ConfigPack *pack, void *ptr){
 	else if(!strcmp(k, "description")){free(item->description); item->description = gild_copy_alloc_str(pack->value, strlen(pack->value));}
 	else if(!strcmp(k, "value"))      {item->value              = gild_safe_cast(u16, to_int(pack));}
 	else if(!strcmp(k, "ac"))         {item->AC                 = gild_safe_cast(s8,  to_int(pack));}
-	else if(!strcmp(k, "max_stack"))  {item->max_stack          = gild_safe_cast(s8,  to_int(pack));}
+	else if(!strcmp(k, "max_stack"))  {item->max_stack          = gild_safe_cast(s32, to_int(pack));}
 	else if(!strcmp(k, "bonus"))      {item->bonus              = gild_safe_cast(s8,  to_int(pack));}
 	else if(!strcmp(k, "heal_min"))   {item->use_health_mod_min = gild_safe_cast(s16, to_int(pack));}
 	else if(!strcmp(k, "heal_max"))   {item->use_health_mod_max = gild_safe_cast(s16, to_int(pack));}
@@ -184,7 +211,7 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
 		for(u32 i = 0; i < ST_STAT_COUNT; i++){
 			if(!strcmp(base[i], k)){c->stats.base[i] = gild_safe_cast(s32, to_int(pack)); return;}
 		}
-		for(u32 i = 0; i < ST_DERIVED_COUNT; i++){
+		for(u32 i = 0; i < DT_DERIVED_COUNT; i++){
 			if(!strcmp(derived[i], k)){c->stats.derived[i] = gild_safe_cast(s32, to_int(pack)); return;}
 		}
 		GILD_LOG(GILD_IGNORED, "Unknown stat \"%s\"", k);
@@ -196,6 +223,10 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
 			stack.idx   = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
 			stack.count = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
 			if(stack.count == 0){stack.count = 1;}
+			if(stack.idx == ITEM_NoItem || stack.idx >= ITEM_PROTO_COUNT){
+				GILD_LOG(GILD_PARSE, "Inventory item index %u is out of range (1..%u)", stack.idx, (u32)ITEM_PROTO_COUNT - 1);
+				return;
+			}
 			u32 n = gild_safe_add(c->inv.inv_count, (u32)1);
 			c->inv.inv = GILD_XREALLOC(c->inv.inv, gild_safe_mult((size_t)n, sizeof(struct ItemStack)));
 			c->inv.inv[c->inv.inv_count] = stack;
@@ -203,7 +234,12 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
 		}
 		else if(!strcmp(k, "hotbar")){
 			for(u32 i = 0; i < HOTBAR_SIZE && *p; i++){
-				c->inv.hotbar[i] = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+				u32 idx = gild_safe_cast(u32, (s64)strtoll(p, &p, 10));
+				if(idx >= ITEM_PROTO_COUNT){
+					GILD_LOG(GILD_PARSE, "Hotbar item index %u is out of range (0..%u)", idx, (u32)ITEM_PROTO_COUNT - 1);
+					idx = ITEM_NoItem;
+				}
+				c->inv.hotbar[i] = idx;
 			}
 		}
 		else {GILD_LOG(GILD_IGNORED, "Unknown inventory key \"%s\"", k);}

@@ -53,4 +53,6 @@ struct Stats{
 
 struct Stats combine_stats(struct Stats a, struct Stats b);
 s32 GetBaseStat(const struct Stats* s, enum StatType type);
+// The value computed from base stats plus s->derived[type], so derived values set
+// in a critter file (e.g. "Melee = 3") and permanent mods act as bonuses.
 s32 GetDerivedStatLive(const struct Stats* s, enum DerivedType type);

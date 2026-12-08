@@ -84,6 +84,10 @@ GILD_API bool gild_io_s16(struct Gild_IO *io, s16 *v);
 GILD_API bool gild_io_s32(struct Gild_IO *io, s32 *v);
 GILD_API bool gild_io_s64(struct Gild_IO *io, s64 *v);
 
+// 32-bit float, stored as its IEEE-754 bit pattern in little-endian order, so a
+// file written on one machine reads back identically on any other.
+GILD_API bool gild_io_f32(struct Gild_IO *io, float *v);
+
 GILD_API bool gild_io_bytes(struct Gild_IO *io, void *buf, size_t n);
 GILD_API bool io_array(struct Gild_IO *io, u32 *count, void **arr, size_t elem, u32 max_items);
 // Strings: u32 byte length, then the bytes (no terminator).

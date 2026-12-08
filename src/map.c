@@ -23,7 +23,6 @@
 #define MAP_MAX_SIDE 2048 
 #define MAP_MAX_OBJECTS 65536
 #define MAP_MAX_DIALOGUE 1024
-#define MAP_FILE_VERSION 1
 
 static size_t tile_count(u32 w, u32 h);
 static bool map_alloc(struct Map *m, u32 w, u32 h);
@@ -33,15 +32,23 @@ static int compare_draw(const void *a, const void *b);
 
 bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 	if(!m || !s){return false;}
-	int n = m->prop_count + m->character_count;
+	int n = (int)(m->prop_count + m->character_count);
+	if(n == 0){return true;}
 	if(!m->draw_items){
 		m->draw_items = GILD_XCALLOC(n, sizeof(struct DrawItem));
 	}
 	if(m->characters){
 		for(int i = 0 ; i < (int)m->character_count; i++){
 			struct DrawItem *item = &m->draw_items[i];	
+			*item = (struct DrawItem){0};
+			// The map file can name any instance index; the store may be smaller.
+			if(m->characters[i].instance >= s->instance_count){
+				GILD_LOG(GILD_OUT_OF_BOUNDS, "Map character %d refers to instance %u, store has %u", i, m->characters[i].instance, s->instance_count);
+				continue;
+			}
 			const struct CritterInstance *instance = &s->instances[m->characters[i].instance];
 			const struct CritterPrototype *proto = critter_proto_get(m->characters[i].prototype);
+			if(!proto || instance->direction >= DirCount || instance->animation >= CritterAnimCount){continue;}
 			const struct CritterAnimation *anim = &proto->anim[CRITTER_ANIM_INDEX(instance->direction, instance->animation)];
 
 			item->t = character_texture_get(anim->sprite_sheet_index);
@@ -50,7 +57,6 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 				.x = world.x + instance->offset_from_tile.x,
 				.y = world.y + instance->offset_from_tile.y,
 			};
-			item->width = anim->frame_count;
 			item->index = (instance->frame_cursor < anim->frame_count) ? anim->frames[instance->frame_cursor] : 0;
 		}
 	}
@@ -59,7 +65,6 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 			struct DrawItem *item = &m->draw_items[i + m->character_count];	
 			item->t = map_texture_get(m->props[i].sprite);
 			item->top_left_position = map_tile_to_world(m->props[i].x, m->props[i].y, TILE_W, TILE_H);
-			item->width = 1; 
 			item->index = 0; 
 		}	
 	}
@@ -67,14 +72,17 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 	qsort(m->draw_items, n, sizeof(struct DrawItem), compare_draw);
 	for(int i =0 ; i < n; i++){
 		struct DrawItem *item = &m->draw_items[i];
-		if(!draw_tile(item->t, item->width, item->index, item->top_left_position)){return false;}
+		if(!item->t){continue;} // skipped above
+		if(!draw_tile(item->t, TILE_W, TILE_H, item->index, item->top_left_position)){return false;}
 	}	
 	return true;
 }
 bool draw_floor(struct Map *m){
 	if(!m){return false;}
-	for(int i = 0; i < (int)(m->w * m->h); i++){
-		bool succeed = draw_tile( map_texture_get(m->floors[i]), 1, 0, map_tile_to_world(i % m->w, (float)i / m->w, TILE_W, TILE_H));
+	for(u32 i = 0; i < m->w * m->h; i++){
+		if(m->floors[i] == MAP_TILE_NONE){continue;} // empty tile, nothing to draw
+		// Integer division for the row: (float)i / w gave fractional rows.
+		bool succeed = draw_tile(map_texture_get(m->floors[i]), TILE_W, TILE_H, 0, map_tile_to_world((float)(i % m->w), (float)(i / m->w), TILE_W, TILE_H));
 		if(!succeed){return false;}
 	}	
 	return true;
@@ -85,11 +93,12 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile){
 	for(int i = 0; i < (int)m->ceiling_count; i++){
 		const struct MapCeiling *c = &m->ceilings[i];
 		if(point_in_ceiling(player_tile, c)){continue;}	
-		const Texture2D *tex = map_texture_get(c->sprite);
+		// sprite_sheet picks the texture, sprite picks the cell within it.
+		const Texture2D *tex = map_texture_get(c->sprite_sheet);
 		for(u32 ty = c->y; ty < c->y + c->h; ty++){
 			for(u32 tx = c->x; tx < c->x + c->w; tx++){
 				Vector2 world_pos = map_tile_to_world((float)tx, (float)ty, TILE_W, TILE_H);
-				if (!draw_tile(tex, TILE_W, c->sprite, world_pos)) {
+				if (!draw_tile(tex, TILE_W, TILE_H, c->sprite, world_pos)) {
 					return false;
 				}
 			}
@@ -98,13 +107,13 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile){
 	
 	return true;
 }
-bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_position) {
-	if(!t || t->id == 0 || width == 0){
+bool draw_tile(const Texture2D *t, u32 cell_w, u32 cell_h, u32 index, Vector2 top_left_position) {
+	if(!t || t->id == 0 || cell_w == 0 || cell_h == 0){
 		return false;
 	}
 
-	u32 cols = (u32)t->width / width;
-	u32 rows = (u32)t->height / width;
+	u32 cols = (u32)t->width / cell_w;
+	u32 rows = (u32)t->height / cell_h;
 	if(cols == 0 || rows == 0){
 		return false;
 	}
@@ -117,10 +126,10 @@ bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_positi
 	}
 
 	Rectangle source = {
-		.x = (float)(col * width),
-		.y = (float)(row * width),
-		.width = (float)width,
-		.height = (float)width
+		.x = (float)(col * cell_w),
+		.y = (float)(row * cell_h),
+		.width = (float)cell_w,
+		.height = (float)cell_h
 	};
 	
 	Vector2 final_pos = {top_left_position.x - TILE_OFFSET_W, top_left_position.y - TILE_OFFSET_H};
@@ -247,5 +256,8 @@ static int compare_draw(const void *a, const void *b){
 
 	if(final_y_a < final_y_b){return -1;}
 	if(final_y_a > final_y_b){return 1;}
+	// qsort isn't stable: break ties on x so equal-depth sprites don't flicker frame to frame.
+	if(x->top_left_position.x < y->top_left_position.x){return -1;}
+	if(x->top_left_position.x > y->top_left_position.x){return 1;}
 	return 0;
 }

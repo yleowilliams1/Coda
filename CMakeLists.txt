@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 project(coda VERSION 0.1.0 LANGUAGES C)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "../")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}")
 # Options
 option(FETCH_RAYLIB "Download and build raylib if not installed" OFF)
 set(RAYLIB_DIR "" CACHE PATH "Path to local raylib install (containing lib/cmake/raylib)")
@@ -67,6 +67,10 @@ target_include_directories(app PRIVATE
 # Target C11 for _Generic
 target_compile_features(app PRIVATE c_std_11)
 target_link_libraries(app PRIVATE raylib)
+# floorf/sqrtf/isinf live in libm on Linux and the BSDs (macOS and Windows pull it in automatically)
+if(UNIX AND NOT APPLE)
+	target_link_libraries(app PRIVATE m)
+endif()
 
 if(MSVC)
 	target_compile_options(app PRIVATE /W3 /Zc:preprocessor /utf-8)

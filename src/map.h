@@ -38,7 +38,6 @@ struct MapProp{
 struct DrawItem{
 	const Texture2D *t;
 	Vector2 top_left_position;
-	int width;
 	int index;
 };
 
@@ -76,4 +75,5 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile);
 bool draw_floor(struct Map *m);
 bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s);
 
-bool draw_tile(const Texture2D *t, u32 width, u32 index, Vector2 top_left_position);
+// Draws cell `index` of a sprite sheet made of cell_w x cell_h cells.
+bool draw_tile(const Texture2D *t, u32 cell_w, u32 cell_h, u32 index, Vector2 top_left_position);

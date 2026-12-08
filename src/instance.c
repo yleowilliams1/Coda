@@ -11,7 +11,8 @@
 #include "util/gild_mem.h"
 #define SAVE_MAGIC "SAVEEPIC"
 #define SAVE_PATH "data/save/"
-#define SAVE_VERSION 1
+// 2: added flags, offset_from_tile stored as portable little-endian floats
+#define SAVE_VERSION 2
 #define SAVE_MAX_INST 65536
 #define SAVE_MAX_INV  4096
 static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file);
@@ -22,11 +23,16 @@ void free_instance(struct CritterInstance *i){
 	*i = (struct CritterInstance){0};
 }
 void free_store(struct CritterInstanceStore *s){
+	if(!s){return;}
 	for(u32 i = 0; i < s->instance_count; i++){
 		free_instance(&s->instances[i]);
 	}
 	free(s->instances);
 	free(s);
+}
+bool save_critter_instance(struct CritterInstanceStore *store, u32 save_file){
+	if(!store){GILD_LOG(GILD_IS_NULL, "Passed NULL store"); return false;}
+	return serialize_store(&store, true, save_file);
 }
 struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file){
 	if(!reg && !save_file){return NULL;}
@@ -36,8 +42,8 @@ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegiste
 		if(!serialize_store(&store, false, *save_file)){free_store(store); return NULL;}
 		else {return store;}
 	} else if(reg){
-		struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
 		if(!reg->prototypes || reg->instance_count == 0){return NULL;}
+		struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
 		store->instances = GILD_XCALLOC(reg->instance_count, sizeof(struct CritterInstance));
 		store->allocated = reg->instance_count;
 		store->instance_count = reg->instance_count;
@@ -55,13 +61,24 @@ struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegiste
 				continue;
 			}	
 			
-			memcpy(&store->instances[i].active_inventory, &proto->inv, sizeof(struct Inventory));
+			// Deep copy: the instance owns its inventory array and frees/reallocs it,
+			// so it must not share the prototype's buffer.
+			struct Inventory *inv = &store->instances[i].active_inventory;
+			memcpy(inv->hotbar, proto->inv.hotbar, sizeof(inv->hotbar));
+			inv->inv_count = proto->inv.inv_count;
+			inv->inv = NULL;
+			if(proto->inv.inv_count > 0){
+				inv->inv = GILD_XCALLOC(proto->inv.inv_count, sizeof(struct ItemStack));
+				memcpy(inv->inv, proto->inv.inv, gild_safe_mult((size_t)proto->inv.inv_count, sizeof(struct ItemStack)));
+			}
 			store->instances[i].prototype_index = reg->prototypes[i];
 			store->instances[i].uid = store->next_uid;
 			store->next_uid++;
 			
 			store->instances[i].current_hp = GetDerivedStatLive(&proto->stats, DT_MaxHealth);
 			store->instances[i].start_level = proto->start_level;
+			store->instances[i].direction = proto->starting_direction;
+			store->instances[i].flags = proto->flag;
 		}	
 		if(reg->prototypes){free(reg->prototypes); reg->prototypes = NULL;}	
 		return store;
@@ -119,12 +136,14 @@ static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst
 	io_inventory(io, &inst->active_inventory);
 	io_stats(io, &inst->permanent_stat_mod);
 
-	gild_io_bytes(io, &inst->offset_from_tile, sizeof(inst->offset_from_tile));
+	gild_io_f32(io, &inst->offset_from_tile.x);
+	gild_io_f32(io, &inst->offset_from_tile.y);
 	gild_io_u32(io, &inst->tile.x);
 	gild_io_u32(io, &inst->tile.y);
 
 	gild_io_u32(io, &inst->prototype_index);
 	gild_io_u32(io, &inst->uid);
+	gild_io_u32(io, &inst->flags);
 
 	gild_io_s32(io, &inst->current_hp);
 	gild_io_s32(io, &inst->current_ap);
@@ -137,11 +156,31 @@ static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst
 	gild_io_u16(io, &inst->animation);
 	gild_io_u16(io, &inst->frame_cursor);
 	gild_io_u8(io, &inst->direction);
+
+	if(!io->writing && io->ok){
+		// The path itself isn't saved, so a cursor into it is meaningless after a load.
+		inst->path_cursor = 0;
+		// These are used as array indices (prototype table, anim table), so a corrupt
+		// save must not get through.
+		if(!valid_critter_proto(inst->prototype_index) || inst->direction >= DirCount || inst->animation >= CritterAnimCount){
+			GILD_LOG(GILD_CORRUPT, "Instance uid %u has prototype %u / direction %u / animation %u, out of range",
+				inst->uid, inst->prototype_index, (u32)inst->direction, (u32)inst->animation);
+			io->ok = false;
+		}
+	}
 }
 
 static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file) {
-	char path[512];
-	snprintf(path, sizeof(path), "%s%u%s", SAVE_PATH, save_file, ".istore");
+	char final_path[512];
+	char path[520];
+	snprintf(final_path, sizeof(final_path), "%s%u%s", SAVE_PATH, save_file, ".istore");
+	// Writes go to a temp file that replaces the real one only once complete.
+	snprintf(path, sizeof(path), "%s%s", final_path, write ? ".tmp" : "");
+
+	if (write && !gild_parent_dir_exists(path)) {
+		GILD_LOG(GILD_NO_FILE, "Save folder %s doesn't exist", SAVE_PATH);
+		return false;
+	}
 
 	FILE *f = gild_fopen(path, write ? "wb" : "rb");
 	if (!f) {
@@ -207,6 +246,18 @@ static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write,
 
 	bool ok = gild_io_end(&io);
 	if (fclose(f) != 0) { ok = false; }
+	if (write) {
+		if (ok) {
+#if defined(_WIN32)
+			remove(final_path); // rename() won't overwrite on Windows
+#endif
+			if (rename(path, final_path) != 0) {
+				GILD_LOG(GILD_WRITE, "Couldn't move %s to %s", path, final_path);
+				ok = false;
+			}
+		}
+		if (!ok) { remove(path); }
+	}
 	if (!ok) {
 		GILD_LOG(write ? GILD_WRITE : GILD_READ, "Failed on %s", path);
 	}
