@@ -39,6 +39,12 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr);
 //   # enum CritterDirection: 0 Up 1 UpRight 2 Right 3 DownRight
 //   # 4 Down 5 DownLeft 6 Left 7 UpLeft
 //   direction    = 5
+//   # mouse hit box (AABB in update_player): <x> <y> <w> <h> in world pixels.
+//   # x/y are offsets from the critter's draw position (tile world pos + offset_from_tile).
+//   # All four values required, w and h must be > 0. Leave it out and the critter
+//   # can't be hovered. -32 -80 64 96 covers the whole 64x96 sprite cell, since
+//   # draw_tile shifts the sprite by TILE_OFFSET_W/H (32, 80).
+//   collision    = -32 -80 64 96
 //   # starting flag bits (enum CritterFlag): 1 Dead, 2 Hostile, 4 Lootable; add to combine
 //   flag_num     = 0
 //
@@ -195,6 +201,24 @@ static void critter_parser(const struct Gild_ConfigPack *pack, void *ptr){
 		else if(!strcmp(k, "start_level")) {c->start_level        = gild_safe_cast(u32, to_int(pack));}
 		else if(!strcmp(k, "direction"))   {c->starting_direction = gild_safe_cast(u8,  to_int(pack)) % DirCount;}
 		else if(!strcmp(k, "flag_num")){c->flag = gild_safe_cast(u32, to_int(pack));}
+		else if(!strcmp(k, "collision")){
+			// x y w h, all four required; x/y are offsets from the critter's draw position
+			s64 v[4];
+			char *p = (char *)pack->value; // strtoll only reads through it
+			for(u32 i = 0; i < 4; i++){
+				char *end;
+				v[i] = (s64)strtoll(p, &end, 10);
+				if(end == p){GILD_LOG(GILD_PARSE, "[critter] collision: \"%s\" should be <x> <y> <w> <h>", pack->value); return;}
+				p = end;
+			}
+			while(*p == ' ' || *p == '\t'){p++;}
+			if(*p){GILD_LOG(GILD_PARSE, "[critter] collision: extra text after <x> <y> <w> <h> in \"%s\"", pack->value); return;}
+			if(v[2] <= 0 || v[3] <= 0){GILD_LOG(GILD_PARSE, "[critter] collision: width and height must be > 0, got %lld %lld", (long long)v[2], (long long)v[3]); return;}
+			c->collision.x = gild_safe_cast(s16, v[0]);
+			c->collision.y = gild_safe_cast(s16, v[1]);
+			c->collision.w = gild_safe_cast(s16, v[2]);
+			c->collision.h = gild_safe_cast(s16, v[3]);
+		}
 		else {GILD_LOG(GILD_IGNORED, "Unknown critter key \"%s\"", k);}
 	}
 	else if(!strcmp(sec, "stats")){

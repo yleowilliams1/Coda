@@ -2,7 +2,7 @@
 xp_to_give = 25
 start_level = 1
 direction = 5
-
+collision    = -32 -80 64 96
 [stats]
 Beauty = 10
 Wisdom = 16
