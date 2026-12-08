@@ -5,14 +5,15 @@
 #include "stats.h"
 #include "instance.h"
 #include "proto.h"
+#include "critter.h"
 #include "util/gild_io.h"
 #include "util/gild_basic.h"
 #include "util/gild_log.h"
 #include "util/gild_mem.h"
 #define SAVE_MAGIC "SAVEEPIC"
 #define SAVE_PATH "data/save/"
-// 2: added flags, offset_from_tile stored as portable little-endian floats
-#define SAVE_VERSION 2
+
+#define SAVE_VERSION 3
 #define SAVE_MAX_INST 65536
 #define SAVE_MAX_INV  4096
 static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file);
@@ -34,56 +35,65 @@ bool save_critter_instance(struct CritterInstanceStore *store, u32 save_file){
 	if(!store){GILD_LOG(GILD_IS_NULL, "Passed NULL store"); return false;}
 	return serialize_store(&store, true, save_file);
 }
-struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file){
-	if(!reg && !save_file){return NULL;}
-	// Wants to load from disk
-	if(save_file){
-		struct CritterInstanceStore *store = NULL;
-		if(!serialize_store(&store, false, *save_file)){free_store(store); return NULL;}
-		else {return store;}
-	} else if(reg){
-		if(!reg->prototypes || reg->instance_count == 0){return NULL;}
-		struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
-		store->instances = GILD_XCALLOC(reg->instance_count, sizeof(struct CritterInstance));
-		store->allocated = reg->instance_count;
-		store->instance_count = reg->instance_count;
-		store->next_uid = 1;
+static const struct CritterInstanceDef critter_register[INSTANCE_COUNT] = {
+	#define X(name, proto, map, x, y, dialogue) [INST_##name] = {proto, map, x, y, dialogue},
+	INSTANCE_LIST
+	#undef X
+};
 
-		for(u32 i = 0 ;i  < reg->instance_count; i++){
-			if(!valid_critter_proto(reg->prototypes[i])){
-				GILD_LOG(GILD_IS_NULL, "Invalid prototype id");	
-				continue;
-			}			
-			
-			const struct CritterPrototype *proto = critter_proto_get(reg->prototypes[i]);
-			if(!proto){
-				GILD_LOG(GILD_IS_NULL, "Invalid prototype id");	
-				continue;
-			}	
-			
-			// Deep copy: the instance owns its inventory array and frees/reallocs it,
-			// so it must not share the prototype's buffer.
-			struct Inventory *inv = &store->instances[i].active_inventory;
-			memcpy(inv->hotbar, proto->inv.hotbar, sizeof(inv->hotbar));
-			inv->inv_count = proto->inv.inv_count;
-			inv->inv = NULL;
-			if(proto->inv.inv_count > 0){
-				inv->inv = GILD_XCALLOC(proto->inv.inv_count, sizeof(struct ItemStack));
-				memcpy(inv->inv, proto->inv.inv, gild_safe_mult((size_t)proto->inv.inv_count, sizeof(struct ItemStack)));
-			}
-			store->instances[i].prototype_index = reg->prototypes[i];
-			store->instances[i].uid = store->next_uid;
-			store->next_uid++;
-			
-			store->instances[i].current_hp = GetDerivedStatLive(&proto->stats, DT_MaxHealth);
-			store->instances[i].start_level = proto->start_level;
-			store->instances[i].direction = proto->starting_direction;
-			store->instances[i].flags = proto->flag;
-		}	
-		if(reg->prototypes){free(reg->prototypes); reg->prototypes = NULL;}	
-		return store;
+const struct CritterInstanceDef *critter_instance_def(u32 i){
+	if(i >= INSTANCE_COUNT){GILD_LOG(GILD_OUT_OF_BOUNDS, "Instance %u out of range (count %u)", i, (u32)INSTANCE_COUNT); return NULL;}
+	return &critter_register[i];
+}
+
+struct CritterInstanceStore *load_critter_instance(u32 save_file){
+	struct CritterInstanceStore *store = NULL;
+	if(!serialize_store(&store, false, save_file)){free_store(store); return NULL;}
+	return store;
+}
+
+struct CritterInstanceStore *new_critter_instances(void){
+	if(INSTANCE_COUNT == 0){return NULL;}
+	struct CritterInstanceStore *store = GILD_XCALLOC(1, sizeof(*store));
+	store->instances = GILD_XCALLOC(INSTANCE_COUNT, sizeof(struct CritterInstance));
+	store->allocated = INSTANCE_COUNT;
+	store->instance_count = INSTANCE_COUNT;
+	store->next_uid = 1;
+
+	for(u32 i = 0; i < INSTANCE_COUNT; i++){
+		const struct CritterInstanceDef *def = &critter_register[i];
+		struct CritterInstance *inst = &store->instances[i];
+		const struct CritterPrototype *proto = critter_proto_get(def->prototype);
+		if(!proto){
+			GILD_LOG(GILD_INVALID_ARG, "Register entry %u has invalid prototype %u", i, def->prototype);
+			continue;
+		}
+
+		// Deep copy: the instance owns its inventory array and frees/reallocs it,
+		// so it must not share the prototype's buffer.
+		struct Inventory *inv = &inst->active_inventory;
+		memcpy(inv->hotbar, proto->inv.hotbar, sizeof(inv->hotbar));
+		inv->inv_count = proto->inv.inv_count;
+		inv->inv = NULL;
+		if(proto->inv.inv_count > 0){
+			inv->inv = GILD_XCALLOC(proto->inv.inv_count, sizeof(struct ItemStack));
+			memcpy(inv->inv, proto->inv.inv, gild_safe_mult((size_t)proto->inv.inv_count, sizeof(struct ItemStack)));
+		}
+		inst->prototype_index = def->prototype;
+		inst->uid = store->next_uid++;
+		inst->map_id = def->map_id;
+		inst->tile.x = def->x;
+		inst->tile.y = def->y;
+
+		inst->target_x = def->x;
+		inst->target_y = def->y;
+
+		inst->current_hp = GetDerivedStatLive(&proto->stats, DT_MaxHealth);
+		inst->start_level = proto->start_level;
+		inst->direction = proto->starting_direction;
+		inst->flags = proto->flag;
 	}
-	return NULL;
+	return store;
 }
 
 static void io_stats(struct Gild_IO *io, struct Stats *st) {
@@ -144,6 +154,7 @@ static void io_critter_instance(struct Gild_IO *io, struct CritterInstance *inst
 	gild_io_u32(io, &inst->prototype_index);
 	gild_io_u32(io, &inst->uid);
 	gild_io_u32(io, &inst->flags);
+	gild_io_u32(io, &inst->map_id);
 
 	gild_io_s32(io, &inst->current_hp);
 	gild_io_s32(io, &inst->current_ap);

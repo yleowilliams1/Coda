@@ -3,9 +3,23 @@
 #include "critter.h"
 #include "proto.h"
 
-struct CritterInstanceRegister{
-	u32 *prototypes;
-	u32 instance_count;
+#define INSTANCE_LIST\
+	X(Player,  CRITTER_Player,  0, 2, 6, NULL)\
+	X(Dominic, CRITTER_Dominic, 0, 9, 6, NULL)
+
+enum CritterInstanceId{
+	#define X(name, proto, map, x, y, dialogue) INST_##name,
+	INSTANCE_LIST
+	#undef X
+	INSTANCE_COUNT
+};
+
+// One register entry: where a critter starts in a new game.
+struct CritterInstanceDef{
+	u32 prototype;
+	u32 map_id;
+	u32 x, y;
+	const char *dialogue;
 };
 struct CritterInstance{
 	struct Inventory active_inventory;
@@ -16,7 +30,8 @@ struct CritterInstance{
 
 	u32 prototype_index;
 	u32 uid;
-	u32 flags; // bits from enum CritterFlag
+	u32 flags;  // bits from enum CritterFlag
+	u32 map_id; // which map the critter is on; draw/pathfind only the current map's
 
 	s32 current_hp;
 	s32 current_ap;
@@ -27,6 +42,7 @@ struct CritterInstance{
 	u32 path_cursor;
 
 
+	u32 target_x, target_y;
 	u16 animation;
 	u16 frame_cursor;
 	u8 direction;
@@ -39,10 +55,8 @@ struct CritterInstanceStore{
 	struct CritterInstance *instances;
 };
 
-// Exactly one source: reg (spawn fresh from prototypes; takes ownership of
-// reg->prototypes) or save_file (load data/save/<save_file>.istore).
-struct CritterInstanceStore *load_critter_instance(struct CritterInstanceRegister *reg, u32 *save_file);
-// Writes data/save/<save_file>.istore. The old save is only replaced once the new
-// one has been written completely, so a crash mid-save can't corrupt it.
+struct CritterInstanceStore *new_critter_instances(void);
+struct CritterInstanceStore *load_critter_instance(u32 save_file);
+const struct CritterInstanceDef *critter_instance_def(u32 i);
 bool save_critter_instance(struct CritterInstanceStore *store, u32 save_file);
 void free_store(struct CritterInstanceStore *s);

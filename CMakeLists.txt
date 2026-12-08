@@ -55,6 +55,7 @@ add_executable(app
 	src/main.c
 	src/map.c
 	src/proto.c
+	src/player.c
 	src/stats.c
 	src/textures.c
 )
