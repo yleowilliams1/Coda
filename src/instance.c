@@ -6,6 +6,7 @@
 #include "instance.h"
 #include "proto.h"
 #include "critter.h"
+#include "map.h"
 #include "util/gild_io.h"
 #include "util/gild_basic.h"
 #include "util/gild_log.h"
@@ -17,6 +18,14 @@
 #define SAVE_MAX_INST 65536
 #define SAVE_MAX_INV  4096
 static bool serialize_store(struct CritterInstanceStore **store_ptr, bool write, u32 save_file);
+void update_all_instances(struct CritterInstanceStore *store, struct Map *m){
+	if(!store || !store->instances || !m){return;}
+
+	for(u32 i = 0; i < store->instance_count; i++){
+		update_critter(&store->instances[i], m);
+		map_update_occupied(m, store);
+	}
+}
 void free_instance(struct CritterInstance *i){
 	if(!i){return;}
 	if(i->active_inventory.inv){free(i->active_inventory.inv);}

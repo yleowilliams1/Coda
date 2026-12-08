@@ -44,8 +44,9 @@ int main(void){
 		}
 		update_cam(&camera);
 		Vector2 player_tile = {(float)player->tile.x, (float)player->tile.y};
-		map_update_occupied(&map, store);
-		update_player(player, &map, camera);
+		
+		update_all_instances(store, &map);
+		update_player(store, &map, camera);
 		
 		BeginDrawing();
 			ClearBackground(BLACK);

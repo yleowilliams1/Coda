@@ -5,7 +5,7 @@
 
 #define INSTANCE_LIST\
 	X(Player,  CRITTER_Player,  0, 2, 6, NULL)\
-	X(Dominic, CRITTER_Dominic, 0, 9, 6, NULL)
+	X(Dominic, CRITTER_Dominic, 0, 9, 6, "data/dialogue/dominic.dlg")
 
 enum CritterInstanceId{
 	#define X(name, proto, map, x, y, dialogue) INST_##name,
@@ -54,7 +54,7 @@ struct CritterInstanceStore{
 
 	struct CritterInstance *instances;
 };
-
+void update_all_instances(struct CritterInstanceStore *store, struct Map *m);
 struct CritterInstanceStore *new_critter_instances(void);
 struct CritterInstanceStore *load_critter_instance(u32 save_file);
 const struct CritterInstanceDef *critter_instance_def(u32 i);

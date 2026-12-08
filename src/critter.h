@@ -47,9 +47,10 @@ struct AttackPacket{
 	s32 modifier;
 };
 struct CritterInstance;
-// Spends the active weapon's ap_cost. If inst has less AP than that, nothing
-// happens and the returned packet is all zero (succeded == false).
+struct Map;
+
+void set_critter_path(struct CritterInstance *p, struct Map *m, u32 tx, u32 ty);
+void update_critter(struct CritterInstance *p, struct Map *m);
 struct AttackPacket use_active_weapon(struct CritterInstance *inst, s32 bonus);
-// Does nothing if either side is already dead. Sets CFLAG_Dead on b if its hp drops below 0.
 void attack_instance(struct CritterInstance *a, struct CritterInstance *b);
 bool critter_is_dead(const struct CritterInstance *inst);
