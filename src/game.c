@@ -101,7 +101,7 @@ bool update_game(void){
 			BeginMode2D(game.camera);
 				if(player->map_id == game.map.map_id){
 					draw_floor(&game.map);
-					draw_ysorted(&game.map, game.store);
+					draw_ysorted(&game.map, game.store, game.camera);
 					draw_ceiling(&game.map, player_tile);
 				}
 			EndMode2D();

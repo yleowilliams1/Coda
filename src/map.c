@@ -9,7 +9,7 @@
 #include "util/gild_io.h"
 #include "util/gild_log.h"
 #include "util/gild_mem.h"
-
+#include "util/gild_math.h"
 #include "textures.h"
 #include "proto.h"
 #include "instance.h"
@@ -18,10 +18,12 @@
 
 #define MAP_MAGIC "CODA_MAP"
 #define MAP_DIR "data/maps"
-// 3: characters removed (critters live in the instance register, see instance.h)
 #define MAP_FILE_VERSION 3
 #define MAP_MAX_SIDE 2048 
 #define MAP_MAX_OBJECTS 65536
+#define HOVER_RING_RX    (TILE_ISO_W * 0.4f)
+#define HOVER_RING_RY    (HOVER_RING_RX * 0.5f)
+#define HOVER_RING_COLOR (Color){255, 220, 120, 200}
 
 static size_t tile_count(u32 w, u32 h);
 static bool map_alloc(struct Map *m, u32 w, u32 h);
@@ -51,8 +53,35 @@ const char *map_path_get(u32 map_id){
 	}
 	return map_paths[map_id];
 }
-bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
+
+bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s, Camera2D cam){
 	if(!m || !s){return false;}
+
+	// Same hover test as update_player: AABB of the prototype's collision rect against the mouse.
+	Vector2 mouse = GetScreenToWorld2D(GetMousePosition(), cam);
+	gild_recf mouse_rec = {.x = mouse.x, .y = mouse.y, .w = 1.0f, .h = 1.0f}; // collide_aabb rejects 0-size rects
+	for(u32 i = 0; i < s->instance_count && i < INSTANCE_COUNT; i++){
+		if(i == INST_Player){continue;}
+		const struct CritterInstance *c = &s->instances[i];
+		if(c->map_id != m->map_id){continue;}
+		const struct CritterPrototype *proto = critter_proto_get(c->prototype_index);
+		if(!proto){continue;}
+
+		Vector2 pos = map_tile_to_world((float)c->tile.x, (float)c->tile.y, TILE_ISO_W, TILE_ISO_H);
+		gild_recf box = {
+			.x = pos.x + c->offset_from_tile.x + proto->collision.x,
+			.y = pos.y + c->offset_from_tile.y + proto->collision.y,
+			.w = proto->collision.w,
+			.h = proto->collision.h,
+		};
+		if(gild_recf_collide_aabb(box, mouse_rec)){
+			// Drawn before the sprites so it sits on the ground under everything.
+			// pos is the centre of the floor diamond, which is where the feet are.
+			Vector2 feet = {pos.x + c->offset_from_tile.x, pos.y + c->offset_from_tile.y};
+			DrawEllipseLines((int)feet.x, (int)feet.y, HOVER_RING_RX, HOVER_RING_RY, HOVER_RING_COLOR);
+			break;
+		}
+	}
 
 	// Critters move between maps, so the item count can change from frame to frame.
 	u32 critters = 0;

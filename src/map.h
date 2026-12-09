@@ -91,7 +91,7 @@ bool draw_ceiling(struct Map *m, Vector2 player_tile);
 bool draw_floor(struct Map *m);
 // Draws the map's props and every instance in s whose map_id is m->map_id,
 // back to front.
-bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s);
+bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s, Camera2D cam);
 
 // Draws cell `index` of a sprite sheet made of cell_w x cell_h cells.
 bool draw_tile(const Texture2D *t, u32 cell_w, u32 cell_h, u32 index, Vector2 top_left_position);
