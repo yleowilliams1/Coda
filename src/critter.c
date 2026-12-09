@@ -17,7 +17,7 @@
 #define BLOCKED_MASK   (MAP_FLAG_COLLIDE | MAP_FLAG_OCCUPIED)
 void set_critter_path(struct CritterInstance *p, struct Map *m, u32 tx, u32 ty){
 	if(!p || !m || !m->flags || p->map_id != m->map_id){return;}
-	if(tx >= 0 && ty >= 0 && (u32)tx < m->w && (u32)ty < m->h && !(m->flags[(u32)ty * m->w + (u32)tx] & MAP_FLAG_COLLIDE)){
+	if((u32)tx < m->w && (u32)ty < m->h && !(m->flags[(u32)ty * m->w + (u32)tx] & MAP_FLAG_COLLIDE)){
 		p->target_x = (u32)tx;
 		p->target_y = (u32)ty;
 	}	

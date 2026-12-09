@@ -40,9 +40,16 @@ set(GILD_SOURCES
 	src/util/gild_string.c
 	src/util/gild_window.c
 )
+set(UI_SOURCES
+	src/ui/ui_dialogue.c
+	src/ui/ui_main_menu.c
+	src/ui/ui_pause.c
+	src/ui/ui_player.c
+)
 
 add_executable(app
 	${GILD_SOURCES}
+	${UI_SOURCES}
 	src/ai.c
 	src/camera.c
 	src/combat.c

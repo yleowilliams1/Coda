@@ -37,7 +37,20 @@ void map_update_occupied(struct Map *m, const struct CritterInstanceStore *s){
 		m->flags[inst->tile.y * m->w + inst->tile.x] |= MAP_FLAG_OCCUPIED;
 	}
 }
+static const char *const map_paths[] = {
+	#define X(id, path) [id] = path,
+	MAP_REGISTER
+	#undef X
+};
+#define MAP_PATH_COUNT (sizeof(map_paths) / sizeof(map_paths[0]))
 
+const char *map_path_get(u32 map_id){
+	if(map_id >= MAP_PATH_COUNT || !map_paths[map_id]){
+		GILD_LOG(GILD_OUT_OF_BOUNDS, "No map registered for id %u", map_id);
+		return NULL;
+	}
+	return map_paths[map_id];
+}
 bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s){
 	if(!m || !s){return false;}
 

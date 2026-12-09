@@ -2,6 +2,8 @@
 #include "util/gild_basic.h"
 #include <raylib.h>
 
+#define MAP_REGISTER\
+	X(0, "data/maps/test_map.map")
 // Two different sizes:
 //   TILE_W x TILE_H         one sprite cell in a sheet (floors, walls, props, critters)
 //   TILE_ISO_W x TILE_ISO_H the diamond a tile covers on the ground; positions on
@@ -93,3 +95,5 @@ bool draw_ysorted(struct Map *m, struct CritterInstanceStore *s);
 
 // Draws cell `index` of a sprite sheet made of cell_w x cell_h cells.
 bool draw_tile(const Texture2D *t, u32 cell_w, u32 cell_h, u32 index, Vector2 top_left_position);
+
+const char *map_path_get(u32 map_id);
